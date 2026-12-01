@@ -837,8 +837,14 @@ listed=$(grep -oE '^- CVE-1 glibc-2\.44 2\.44-r[0-9] \(shipped by [0-9.]+\)' <<<
 [ "$listed" = "- CVE-1 glibc-2.44 2.44-r1 (shipped by $(day 3))|- CVE-1 glibc-2.44 2.44-r2 (shipped by $(day 2))|- CVE-1 glibc-2.44 2.44-r3 (shipped by $(day 1))" ] \
   && ok "the carry finds the first version a statement names in releases older than the window" \
   || fail "the carry lost the versions after one named outside the window: ${listed:-none}"
-expect_fail "the carry refuses to run when the releases cannot be listed" \
-  env FAIL_RELEASES=1 PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh
+carry_degraded() { # carry_degraded <description> <env...>: still carries current versions, and says why
+  local o rc=0
+  carry_case fixed '["r1"]' >/dev/null || true
+  o=$(env "${@:2}" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) || rc=$?
+  [ "$rc" = 0 ] && grep -qF '**Past releases not checked:**' <<<"$o" && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: ' <<<"$o" \
+    && ! grep -qF 'shipped by' <<<"$o" && ok "$1" || fail "$1 (exit $rc): $o"
+}
+carry_degraded "without the releases, the carry still handles current versions and says past releases were not checked" FAIL_RELEASES=1
 out=$(carry_case not_affected '["r1"]') || true
 grep -qF 'app: glibc-2.44 2.44-r4 (not_affected)' <<<"$out" \
   && grep -qF "2.44-r2 not carried (not_affected): shipped by $(day 2) only, which no image check covers" <<<"$out" \
@@ -846,9 +852,8 @@ grep -qF 'app: glibc-2.44 2.44-r4 (not_affected)' <<<"$out" \
        = '["pkg:apk/wolfi/glibc-2.44@2.44-r1","pkg:apk/wolfi/glibc-2.44@2.44-r4"]' ] \
   && ok "not_affected is extended to the versions images ship now, not to versions only a past release shipped" \
   || fail "the carry extended not_affected wrongly: $out"
-expect_fail "the carry refuses to run when a release's tag is not fetched" \
-  env EXTRA_RELEASE=2099.01.01 PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh
-step 'Carry VEX statements' | grep -qF "git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*'" \
+carry_degraded "with a release tag not fetched, the carry still handles current versions and says past releases were not checked" EXTRA_RELEASE=2099.01.01
+step 'Carry VEX statements' | grep -qF "git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*' || echo" \
   && ok "the nightly fetches the release tags before the carry" \
   || fail "the nightly carry runs without the release tags"
 

@@ -139,7 +139,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*'
+          git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*' || echo "::warning::could not fetch the release tags"
           ./scripts/vex-carry.sh > /tmp/vex-carry.md
           cat /tmp/vex-carry.md
           ./scripts/vex-check.sh vex images

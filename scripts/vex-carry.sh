@@ -11,7 +11,7 @@
 # version whose recipe was published after the lockfiles moved past it.
 # Those rest on the source alone, since no image check runs for them, so
 # a not_affected statement is not extended to them. Release tags
-# (YYYY.MM.DD[.N]) must be fetched.
+# (YYYY.MM.DD[.N]) must be fetched; without them, the summary says so.
 #
 # For a new version of a package line, Wolfi's recipe for exactly that
 # version (wolfi-dev/os history) gives the upstream commit it builds (the
@@ -72,13 +72,18 @@ done
 # first version a statement names.
 mapfile -t lines < <(jq -r '.lines | keys[]' vex/evidence/*.json 2>/dev/null | sort -u)
 cutoff=$(date -u -d "-${CARRY_DAYS:-30} days" +%Y.%m.%d)
-releases=$(gh release list --repo "$PROJECT_REPO" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName') \
-  || { echo "vex-carry: cannot list the releases of $PROJECT_REPO" >&2; exit 1; }
-mapfile -t tags < <(grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' <<<"$releases" | sort -V)
-for t in "${tags[@]}"; do
-  git rev-parse -q --verify "refs/tags/$t" >/dev/null \
-    || { echo "vex-carry: release tag $t is not fetched; run git fetch --tags" >&2; exit 1; }
-done
+# Without them, the current versions are still carried and the summary
+# says the releases were not checked.
+tags=() history=""
+if releases=$(gh release list --repo "$PROJECT_REPO" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName'); then
+  mapfile -t tags < <(grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' <<<"$releases" | sort -V)
+  for t in "${tags[@]}"; do
+    git rev-parse -q --verify "refs/tags/$t" >/dev/null || { history="release tag $t is not fetched"; tags=(); break; }
+  done
+else
+  history="the releases of $PROJECT_REPO could not be listed"
+fi
+[ -z "$history" ] || echo "::warning::vex-carry: past releases not checked: $history" >&2
 : > "$work/shipped.tsv"
 for i in "${!tags[@]}"; do
   t=${tags[$i]} recent=0
@@ -217,8 +222,12 @@ done
 
 echo "### VEX statements"
 echo
-if [ "${#carried[@]}" = 0 ] && [ "${#review[@]}" = 0 ]; then
+if [ "${#carried[@]}" = 0 ] && [ "${#review[@]}" = 0 ] && [ -z "$history" ]; then
   echo "Every statement with evidence covers the versions this relock ships."
+fi
+if [ -n "$history" ]; then
+  echo "**Past releases not checked:** $history. Versions only they shipped wait for the next run."
+  echo
 fi
 if [ "${#carried[@]}" -gt 0 ]; then
   echo "Extended to the new versions (the behavioural checks run in this PR's CI):"
