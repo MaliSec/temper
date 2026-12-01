@@ -276,22 +276,22 @@
       },
       {
         "name": "openssl-provider-legacy-allowed",
-        "url": "https://packages.wolfi.dev/os/x86_64/openssl-provider-legacy-allowed-4.1.0-r1.apk",
-        "version": "4.1.0-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/openssl-provider-legacy-allowed-4.1.1-r0.apk",
+        "version": "4.1.1-r0",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-14716",
-          "checksum": "sha1-MJbi7jyRBoS1VddlE1o/2DO4hEg="
+          "range": "bytes=0-17434",
+          "checksum": "sha1-WdZCWO7E7SQG4j/CsoqY3SjVpO8="
         },
         "data": {
-          "range": "bytes=14717-370662",
-          "checksum": "sha256-wQonPDXDwuR1R9h1G33Tk9VOYTcTYNRj+vPHUNjtMyc="
+          "range": "bytes=17435-373670",
+          "checksum": "sha256-x+HDP504TH03hvZ5J3PDg2xTQlkLAA/gdFUdqLgc9qo="
         },
-        "checksum": "Q1MJbi7jyRBoS1VddlE1o/2DO4hEg="
+        "checksum": "Q1WdZCWO7E7SQG4j/CsoqY3SjVpO8="
       },
       {
         "name": "libbrotlicommon1",
@@ -865,22 +865,22 @@
       },
       {
         "name": "openssl-provider-legacy-allowed",
-        "url": "https://packages.wolfi.dev/os/aarch64/openssl-provider-legacy-allowed-4.1.0-r1.apk",
-        "version": "4.1.0-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/openssl-provider-legacy-allowed-4.1.1-r0.apk",
+        "version": "4.1.1-r0",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-14754",
-          "checksum": "sha1-RGmfAK6VCICNjSxFpc2v7loP5G8="
+          "range": "bytes=0-17474",
+          "checksum": "sha1-01hMCweu7txqbwwoBSdB2tCnp80="
         },
         "data": {
-          "range": "bytes=14755-383661",
-          "checksum": "sha256-lwgo1oCJnGWwaDmLAqtxOQaSm/0nsvRWPz68mDqnghw="
+          "range": "bytes=17475-393988",
+          "checksum": "sha256-bgkrenImx1rG5oIKV4SGXaFNiAZohZIOiNkxky1cZgw="
         },
-        "checksum": "Q1RGmfAK6VCICNjSxFpc2v7loP5G8="
+        "checksum": "Q101hMCweu7txqbwwoBSdB2tCnp80="
       },
       {
         "name": "libbrotlicommon1",

@@ -9,7 +9,7 @@
       {
         "name": "melange.rsa.pub",
         "url": "melange.rsa.pub",
-        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxYVKGf9771f+wzW5YSiO\n53cWQ7a+Get9E84+LsCQrQ88mw2fWBwz6WzL0vdGvTVu2icyqVk+agykZ7xvbpgW\nN7MFozDs++sg2Fq/oBrlPzibo5Fs4fsguO0OqdxoAogOnZGnmLnfmOtT63q9vV2S\n+k/Uvj81M8a8Bzm0jhCUz7g+e559d6dtDvUo0INwbrQpMTIq2ZSdtkqg+Dy1HhDA\nVLR+QQs5UCSxXtvb2pXQbI9T1rajdI8YHQcLEIrnFbbYLKHkdeD3TxtczzWq55Kh\npSxvF16Uovz1FRgVy3egGEzj/p++k6ITdvQVKK0vUIARhpmK2EUO2szPaN1UFQhh\nuKcOIYNgLrGlYJ5CPdfmfyyZoyQ4usE3xGocNwLnYp6EJInccfjH7UdOFxLxw0o+\nbo4afdak2Qu7MJQrdQ83q5RNczgaXmblc+fuHSut+wsGi3+MPWtqizqD3pnNuao5\nSLuanz50bYncGj64FqiDPEqj9uCNtFlHlzagck475t16zhK6GU/7dqiluUudq6DQ\nBTJUF59/cJap2wffMyJvc5PzokVMDK8D5nvVw9vbFR9F9v9Isx/kiJx1eokhu5Q6\nOqKicPz4jd/eGTBcoZnJOkQshDyJe1FYzWO2t8N8fA7vT4bzJAmWmkGfyDDTjGXd\nspgi/P/tMvT7ka4VGveokU0CAwEAAQ==\n-----END PUBLIC KEY-----\n"
+        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAxE2vmOypNCKzro7pr1Jv\nCEKYv4NvgTXGAa8DXqGCOzSNICyIIca7nlaexeFuhkwD4Dt/LZnIqu+c2pgiba5T\nBSYNSejfEz14W2qHm6h7LfjvkYg+G4UjvHUYR2oMA/8HspGPzz+pLjLIgK83rv+8\nDkU/bsSgGJdjCPM52YoxDONJr1X9n5P9VTwDJ2VJw3enr1mMKTGMyZdVNn4oddVB\nhyiACHc4TwNNTsjQGyWKXkesBfx0gE8/bSY+ne4lIcN9q5lbs3oRj348VHHhOwND\nY9mWGEnP28oHrhczsQzfQ8xjaERUr7b9iWNkpRCqvmklIbN8tdyCvrcGPZ3mWdR/\nCVVB9Aip7A7JIqs24lxAvZQHHFxbsqHg3ckU6QZVKSZP049I9GqH3KXr3Cytjw8a\n2UM+p11woC4EfqeRcB6FFAJdtSQ3jDproJOYR4ko837+IpO9nxjU4BvYg3uSRp8I\nat/sElCy9JNXD5Pjl1hB5pbWyBEz7n1MnWyOZEdgpVJ4Ui4A7lkZ2dflUL32vjpU\nqjofB+bjezSMtegArNqUaO4Gc0leXLvOM5QA6oHloCfGIiFXrGNWG7Xo+WtkyicN\n5DQlk+G9fki9C7amoWJLEtWHPp304uN6idxiCKn5z9ttmyEWORZwq2aSah17sZ/Y\nhf3yS9iPD2+IfX2h6a6tTIUCAwEAAQ==\n-----END PUBLIC KEY-----\n"
       },
       {
         "name": "packages.wolfi.dev/os/wolfi-signing.rsa.pub",
@@ -291,22 +291,22 @@
       },
       {
         "name": "openssl-provider-legacy-allowed",
-        "url": "https://packages.wolfi.dev/os/x86_64/openssl-provider-legacy-allowed-4.1.0-r1.apk",
-        "version": "4.1.0-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/openssl-provider-legacy-allowed-4.1.1-r0.apk",
+        "version": "4.1.1-r0",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-14716",
-          "checksum": "sha1-MJbi7jyRBoS1VddlE1o/2DO4hEg="
+          "range": "bytes=0-17434",
+          "checksum": "sha1-WdZCWO7E7SQG4j/CsoqY3SjVpO8="
         },
         "data": {
-          "range": "bytes=14717-370662",
-          "checksum": "sha256-wQonPDXDwuR1R9h1G33Tk9VOYTcTYNRj+vPHUNjtMyc="
+          "range": "bytes=17435-373670",
+          "checksum": "sha256-x+HDP504TH03hvZ5J3PDg2xTQlkLAA/gdFUdqLgc9qo="
         },
-        "checksum": "Q1MJbi7jyRBoS1VddlE1o/2DO4hEg="
+        "checksum": "Q1WdZCWO7E7SQG4j/CsoqY3SjVpO8="
       },
       {
         "name": "libbrotlicommon1",
@@ -619,7 +619,7 @@
         "architecture": "x86_64",
         "signature": {
           "range": "bytes=0-646",
-          "checksum": "sha1-ZudZYKbqHtlVjF+LDugOgJv+h/I="
+          "checksum": "sha1-ygKyrRYK7cBDoR1ZiQA3fGZ9DtA="
         },
         "control": {
           "range": "bytes=647-2404",
@@ -637,15 +637,15 @@
         "version": "0.1.0-r0",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-645",
-          "checksum": "sha1-lwsgJxJLlnmi84hP23nOhn9mV3A="
+          "range": "bytes=0-646",
+          "checksum": "sha1-EbhXBAruplLlxhtPIHIN9w29cwM="
         },
         "control": {
-          "range": "bytes=646-1732",
+          "range": "bytes=647-1733",
           "checksum": "sha1-sTjWhbMugzYZyYhRHWk5c14QcQE="
         },
         "data": {
-          "range": "bytes=1733-5518",
+          "range": "bytes=1734-5519",
           "checksum": "sha256-oAthT3reIZ2dmCjIlRBjqYnQM1XmjgNu7XJTLkrGSaM="
         },
         "checksum": "Q1sTjWhbMugzYZyYhRHWk5c14QcQE="
@@ -918,22 +918,22 @@
       },
       {
         "name": "openssl-provider-legacy-allowed",
-        "url": "https://packages.wolfi.dev/os/aarch64/openssl-provider-legacy-allowed-4.1.0-r1.apk",
-        "version": "4.1.0-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/openssl-provider-legacy-allowed-4.1.1-r0.apk",
+        "version": "4.1.1-r0",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-14754",
-          "checksum": "sha1-RGmfAK6VCICNjSxFpc2v7loP5G8="
+          "range": "bytes=0-17474",
+          "checksum": "sha1-01hMCweu7txqbwwoBSdB2tCnp80="
         },
         "data": {
-          "range": "bytes=14755-383661",
-          "checksum": "sha256-lwgo1oCJnGWwaDmLAqtxOQaSm/0nsvRWPz68mDqnghw="
+          "range": "bytes=17475-393988",
+          "checksum": "sha256-bgkrenImx1rG5oIKV4SGXaFNiAZohZIOiNkxky1cZgw="
         },
-        "checksum": "Q1RGmfAK6VCICNjSxFpc2v7loP5G8="
+        "checksum": "Q101hMCweu7txqbwwoBSdB2tCnp80="
       },
       {
         "name": "libbrotlicommon1",
@@ -1245,15 +1245,15 @@
         "version": "0.1.0-r0",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-648",
-          "checksum": "sha1-JPMw9VeQxdiJmDEm0MEKd600JiY="
+          "range": "bytes=0-645",
+          "checksum": "sha1-9oA0RmcQzaxsRI0ni0jplp07EVo="
         },
         "control": {
-          "range": "bytes=649-2415",
+          "range": "bytes=646-2412",
           "checksum": "sha1-cR5UI6ruQsZelxXmIdnCcGmqWWo="
         },
         "data": {
-          "range": "bytes=2416-2767822",
+          "range": "bytes=2413-2767819",
           "checksum": "sha256-NdH9neYOluP1FtU9PiCMl6kj0yv2pC5Yq2bh02tVOWc="
         },
         "checksum": "Q1cR5UI6ruQsZelxXmIdnCcGmqWWo="
@@ -1264,15 +1264,15 @@
         "version": "0.1.0-r0",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-645",
-          "checksum": "sha1-3bfuiySVMkSZ1HhNPveJAHMH04Q="
+          "range": "bytes=0-646",
+          "checksum": "sha1-20xjx9esIA/+Npk/Sua0a0hbRAQ="
         },
         "control": {
-          "range": "bytes=646-1734",
+          "range": "bytes=647-1735",
           "checksum": "sha1-/+Mtd2Rat9vuH0P4S+9CswGkIuQ="
         },
         "data": {
-          "range": "bytes=1735-5514",
+          "range": "bytes=1736-5515",
           "checksum": "sha256-Lw0n9oftBnM931ImvzltmSwrRrgVytehd0k51FAH85Y="
         },
         "checksum": "Q1/+Mtd2Rat9vuH0P4S+9CswGkIuQ="
