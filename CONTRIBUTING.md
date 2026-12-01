@@ -125,7 +125,11 @@ exits 0 when the image is fixed and 1 when it is vulnerable:
   new version when Wolfi's recipe for that version shows the same status:
   for `fixed`, it builds a commit containing a fix commit or cherry-picks
   one; for `affected`, nothing in its history mentions the issue; a
-  `not_affected` statement is always extended, and rests on the check;
+  `not_affected` statement is always extended, and rests on the check.
+  It also extends `fixed` and `affected` statements to versions that
+  releases from the last 30 days shipped after the first version a
+  statement names, for a recipe published after the lockfiles moved on;
+  those rest on the source alone;
 - CI (`tests/vex-checks.sh`) runs the check in every image that ships the
   package, on both architectures: a `fixed` or `not_affected` statement
   whose check shows the image vulnerable fails the build, and an

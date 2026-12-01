@@ -6,6 +6,13 @@
 # request's CI then runs each statement's behavioural check in the built
 # images (tests/vex-checks.sh) on both architectures.
 #
+# It also extends them to versions that releases from the last CARRY_DAYS
+# days (default 30) shipped, after the first one a statement names: a
+# version whose recipe was published after the lockfiles moved past it.
+# Those rest on the source alone, since no image check runs for them, so
+# a not_affected statement is not extended to them. Release tags
+# (YYYY.MM.DD[.N]) must be fetched.
+#
 # For a new version of a package line, Wolfi's recipe for exactly that
 # version (wolfi-dev/os history) gives the upstream commit it builds (the
 # evidence's project: cpython or glibc) and the commits it cherry-picks.
@@ -59,7 +66,50 @@ for d in images/*/; do
   dirs_of[$r]+="$n "
 done
 
-# recipe <project> <package> <version-rN>: "<wolfi commit> <upstream commit>
+# shipped.tsv: <order> <tag> <repository> <package> <version> for each
+# package line with evidence, in each release of the window, oldest first.
+# A tag counts only once its GitHub release is published.
+mapfile -t lines < <(jq -r '.lines | keys[]' vex/evidence/*.json 2>/dev/null | sort -u)
+cutoff=$(date -u -d "-${CARRY_DAYS:-30} days" +%Y.%m.%d)
+mapfile -t released < <(gh release list --repo "$PROJECT_REPO" --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' \
+  | grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' | sort -V)
+tags=()
+for t in "${released[@]}"; do
+  git rev-parse -q --verify "refs/tags/$t" >/dev/null \
+    || { echo "vex-carry: release tag $t is not fetched; run git fetch --tags" >&2; exit 1; }
+  [[ "$t" < "$cutoff" ]] || tags+=("$t")
+done
+: > "$work/shipped.tsv"
+for i in "${!tags[@]}"; do
+  t=${tags[$i]}
+  for d in $(git ls-tree --name-only "$t" images/); do
+    n=$(basename "$d"); r=$n
+    git cat-file -e "$t:$d/repo" 2>/dev/null && r=$(git show "$t:$d/repo" | tr -d '[:space:]')
+    git cat-file -e "$t:$d/apko.lock.json" 2>/dev/null || continue
+    git show "$t:$d/apko.lock.json" | jq -r --arg i "$i" --arg t "$t" --arg r "$r" --args '
+      .contents.packages[] | select(.name | IN($ARGS.positional[])) | [$i, $t, $r, .name, .version] | @tsv' \
+      "${lines[@]}" >> "$work/shipped.tsv"
+  done
+done
+
+# candidates <doc> <package>: "<repository> <version> <tag>" for each version
+# to consider: those the lockfiles ship (tag empty), then those releases
+# shipped after the first version a statement names for that repository.
+candidates() {
+  local doc=$1 pkg=$2 repo d
+  for repo in "${!dirs_of[@]}"; do
+    for d in ${dirs_of[$repo]}; do
+      jq -r --arg n "$pkg" --arg r "$repo" '.contents.packages[] | select(.name == $n) | [$r, .version, ""] | @tsv' "images/$d/apko.lock.json"
+    done
+  done | sort -u
+  awk -F'\t' -v OFS='\t' 'NR == FNR { named[$1 FS $2] = 1; next }
+    $4 == pkg { if (named[$3 FS $5]) on[$3] = 1; if (on[$3] && !seen[$3 FS $5]++) print $3, $5, $2 }' pkg="$pkg" \
+    <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '.statements[].products[] | (."@id" | capture("^pkg:oci/(?<r>[^?]+)").r) as $r
+        | .subcomponents[]? | ."@id" | select(startswith($pk)) | [$r, ltrimstr($pk)] | @tsv' "$doc") \
+    <(sort -t$'\t' -k1,1n "$work/shipped.tsv")
+}
+
+# recipe <project> <package> <version-rN>: sets r to "<wolfi commit> <upstream commit>
 # <cherry-picked commits...>" from the newest wolfi-dev/os commit whose
 # recipe builds exactly that version.
 declare -A recipe_cache
@@ -82,7 +132,7 @@ recipe() {
     done
     recipe_cache[$key]=${found:-"error: $pkg $full: no recipe in the last 100 commits of $WOLFI builds it"}
   fi
-  printf '%s\n' "${recipe_cache[$key]}"
+  r=${recipe_cache[$key]}
 }
 
 declare -A fetched
@@ -108,8 +158,8 @@ for ev in vex/evidence/*.json; do
   changed=false
   while IFS=$'\t' read -r pkg status fixes; do
     read -ra fix <<<"$fixes"
-    # Each (repository, version) the lockfiles ship that no statement covers.
-    while IFS=$'\t' read -r repo ver; do
+    # Each (repository, version) shipped that no statement covers.
+    while IFS=$'\t' read -r repo ver tag; do
       sub="pkg:apk/wolfi/$pkg@$ver"
       product="pkg:oci/$repo?repository_url=$REGISTRY_REPO/$repo"
       jq -e --arg p "$product" --arg s "$sub" \
@@ -119,10 +169,14 @@ for ev in vex/evidence/*.json; do
         '[.statements | to_entries[] | select(.value.status == $st and any(.value.products[];
           ."@id" == $p and any(.subcomponents[]; ."@id" | startswith($pk)))) | .key][0] // empty' "$doc")
       [ -n "$idx" ] || { review+=("$cve $repo: $pkg $ver not carried: no $status statement names $repo and $pkg"); continue; }
-      ok=false reason="" src=""
+      ok=false reason="" src="" past=${tag:+; shipped by $tag, source only}
+      if [ "$status" = not_affected ] && [ -n "$tag" ]; then
+        review+=("$cve $repo: $pkg $ver not carried (not_affected): shipped by $tag only, which no image check covers")
+        continue
+      fi
       if [ "$status" != not_affected ]; then
-        r=$(recipe "$project" "$pkg" "$ver")
-        if [[ "$r" == error:* ]]; then review+=("$cve $pkg $ver: ${r#error: }"); continue; fi
+        recipe "$project" "$pkg" "$ver"
+        if [[ "$r" == error:* ]]; then review+=("$cve $pkg $ver${tag:+ (shipped by $tag)}: ${r#error: }"); continue; fi
         read -r wolfi src picks <<<"$r"
         read -ra picked <<<"${picks:-}"
         fetch "$project" "$src"
@@ -147,15 +201,11 @@ for ev in vex/evidence/*.json; do
           '(.statements[$i].products[] | select(."@id" == $p) | .subcomponents) += [{"@id": $s}]' "$doc" > "$work/doc.json"
         mv "$work/doc.json" "$doc"
         changed=true
-        carried+=("$cve $repo: $pkg $ver ($status${src:+; $project ${src:0:8}})")
+        carried+=("$cve $repo: $pkg $ver ($status${src:+; $project ${src:0:8}}$past)")
       else
-        review+=("$cve $repo: $pkg $ver not carried ($status): $reason")
+        review+=("$cve $repo: $pkg $ver not carried ($status${tag:+; shipped by $tag}): $reason")
       fi
-    done < <(for repo in "${!dirs_of[@]}"; do
-      for d in ${dirs_of[$repo]}; do
-        jq -r --arg n "$pkg" --arg r "$repo" '.contents.packages[] | select(.name == $n) | [$r, .version] | @tsv' "images/$d/apko.lock.json"
-      done
-    done | sort -u)
+    done < <(candidates "$doc" "$pkg" | awk -F'\t' '!seen[$1 FS $2]++')
   done < <(jq -r '.lines | to_entries[] | [.key, .value.status, ((.value.fix // []) | join(" "))] | @tsv' "$ev")
   if $changed; then
     jq --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.version += 1 | .timestamp = $ts' "$doc" > "$work/doc.json"

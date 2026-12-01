@@ -132,12 +132,14 @@ jobs:
       # same status; the PR's CI runs their behavioural checks in the built
       # images. It runs every night, so a statement left for review is
       # extended once its version's recipe is public, even with no new
-      # package versions.
+      # package versions, and also to versions recent releases shipped
+      # (from their tags) whose recipe was published too late.
       - name: Carry VEX statements
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*'
           ./scripts/vex-carry.sh > /tmp/vex-carry.md
           cat /tmp/vex-carry.md
           ./scripts/vex-check.sh vex images
