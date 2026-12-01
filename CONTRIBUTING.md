@@ -131,6 +131,10 @@ exits 0 when the image is fixed and 1 when it is vulnerable:
   whose check shows the image vulnerable fails the build, and an
   `affected` one whose check shows it fixed warns.
 
+When a fix reaches a line that was `affected`, set the line to `fixed`
+with its fix commits and add a `fixed` statement for the first fixed
+version; the `affected` statements for earlier versions stay.
+
 A version the relock cannot carry is listed in its pull request; its
 findings show as unreviewed until the statement is updated. Write the
 check against the attack, not the code: it must show the image vulnerable

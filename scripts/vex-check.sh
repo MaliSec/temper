@@ -128,7 +128,9 @@ for e in "${evidence[@]}"; do
         (if ($l.fix // [] | type) == "array" and any(($l.fix // [])[]; sha | not) then "\($pkg): fix commits must be full SHAs" else empty end),
         ([$doc[0].statements[] | select(any(.products[].subcomponents[]?; ."@id" | startswith("pkg:apk/wolfi/\($pkg)@")))] as $ss |
           (if ($ss | length) == 0 then "\($pkg): no statement names this package" else empty end),
-          ($ss[] | select(.status != $l.status) | "\($pkg): a statement says \(.status), the evidence \($l.status)")))
+          (if ($ss | length) > 0 and all($ss[]; .status != $l.status) then "\($pkg): no statement says \($l.status), as the evidence does" else empty end),
+          ($ss[] | select(.status != $l.status and ([.status, $l.status] != ["affected", "fixed"]))
+            | "\($pkg): a statement says \(.status), the evidence \($l.status)")))
     ] | .[]' "$e")
   while IFS= read -r p; do [ -z "$p" ] || fail "$e: $p"; done <<<"$problems"
 done
