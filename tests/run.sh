@@ -813,6 +813,8 @@ lockv r4
 cat > "$cs/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
+  "api repos/wolfi-dev/os/commits?"*) [ -z "\${RECIPE:-}" ] || echo 0123456789abcdef0123456789abcdef01234567 ;;
+  "api repos/wolfi-dev/os/contents/"*) [ -n "\${RECIPE:-}" ] && [ -f "\$RECIPE" ] && cat "\$RECIPE" ;;
   "release list") [ -z "\${FAIL_RELEASES:-}" ] || exit 1
     printf '%s\n' $(day 60) $(day 3) $(day 2) $(day 1) \${EXTRA_RELEASE:-} ;;
 esac
@@ -852,6 +854,17 @@ grep -qF 'app: glibc-2.44 2.44-r4 (not_affected)' <<<"$out" \
        = '["pkg:apk/wolfi/glibc-2.44@2.44-r1","pkg:apk/wolfi/glibc-2.44@2.44-r4"]' ] \
   && ok "not_affected is extended to the versions images ship now, not to versions only a past release shipped" \
   || fail "the carry extended not_affected wrongly: $out"
+carry_case fixed '["r1"]' >/dev/null || true
+printf 'package:\n  name: glibc-2.44\n  version: "2.44"\n  epoch: 4\npipeline:\n  - uses: git-checkout\n    with:\n      repository: https://sourceware.org/git/glibc.git\n' > "$TMP/recipe.yaml"
+out=$(RECIPE="$TMP/recipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) \
+  && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: glibc-2.44 2.44-r4: the recipe has 0 expected commits' <<<"$out" \
+  && grep -qF '2.44-r2 (shipped by' <<<"$out" \
+  && ok "a recipe without an expected commit is listed for review, and the carry goes on" \
+  || fail "a recipe without an expected commit stopped the carry: $out"
+out=$(RECIPE="$TMP/no-such-recipe" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) \
+  && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: glibc-2.44 2.44-r4: cannot read the recipe at wolfi-dev/os 01234567' <<<"$out" \
+  && ok "a recipe that cannot be read is listed for review, and the carry goes on" \
+  || fail "a recipe that cannot be read stopped the carry: $out"
 carry_degraded "with a release tag not fetched, the carry still handles current versions and says past releases were not checked" EXTRA_RELEASE=2099.01.01
 step 'Carry VEX statements' | grep -qF "git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*' || echo" \
   && ok "the nightly fetches the release tags before the carry" \

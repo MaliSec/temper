@@ -125,11 +125,12 @@ recipe() {
   if [ -z "${recipe_cache[$key]+x}" ]; then
     local ver=${full%-r*} epoch=${full##*-r} found="" sha y v e commits repo
     for sha in $(gh api "repos/$WOLFI/commits?path=$pkg.yaml&per_page=100" --jq '.[].sha'); do
-      y=$(gh api "repos/$WOLFI/contents/$pkg.yaml?ref=$sha" -H 'Accept: application/vnd.github.raw')
+      y=$(gh api "repos/$WOLFI/contents/$pkg.yaml?ref=$sha" -H 'Accept: application/vnd.github.raw') \
+        || { found="error: $pkg $full: cannot read the recipe at $WOLFI ${sha:0:8}"; break; }
       v=$(sed -nE 's/^  version: "?([^" #]+)"?.*$/\1/p' <<<"$y" | head -1)
       e=$(sed -nE 's/^  epoch: ([0-9]+).*$/\1/p' <<<"$y" | head -1)
       [ "$v" = "$ver" ] && [ "$e" = "$epoch" ] || continue
-      commits=$(grep -E "^ +expected-commit: [0-9a-f]{40}$" <<<"$y" | awk '{print $2}')
+      commits=$(grep -E "^ +expected-commit: [0-9a-f]{40}$" <<<"$y" | awk '{print $2}' || true)
       [ "$(wc -w <<<"$commits")" = 1 ] || { found="error: $pkg $full: the recipe has $(wc -w <<<"$commits") expected commits"; break; }
       repo=$(sed -nE 's/^ +repository: ([^ ]+)$/\1/p' <<<"$y" | head -1)
       [[ " ${recipe_repos[$project]} " == *" $repo "* ]] \
@@ -145,7 +146,7 @@ recipe() {
 declare -A fetched
 fetch() { # fetch <project> <commit>
   [ -n "${fetched[$1@$2]:-}" ] && return
-  git -C "$work/$1" fetch -q --filter=blob:none origin "$2"
+  git -C "$work/$1" fetch -q --filter=blob:none origin "$2" || return 1
   fetched[$1@$2]=1
 }
 ancestor() { # ancestor <project> <commit> <of>: false if <commit> is not in the fetched history
@@ -186,7 +187,8 @@ for ev in vex/evidence/*.json; do
         if [[ "$r" == error:* ]]; then review+=("$cve $pkg $ver${tag:+ (shipped by $tag)}: ${r#error: }"); continue; fi
         read -r wolfi src picks <<<"$r"
         read -ra picked <<<"${picks:-}"
-        fetch "$project" "$src"
+        fetch "$project" "$src" \
+          || { review+=("$cve $pkg $ver${tag:+ (shipped by $tag)}: cannot fetch $project ${src:0:8}"); continue; }
       fi
       case "$status" in
         fixed)
