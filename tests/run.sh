@@ -749,6 +749,16 @@ for proj in glibc cpython; do
   ./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 && ok "vex-check accepts $proj evidence that matches its statements" \
     || fail "vex-check refuses $proj evidence that matches its statements"
 done
+# A fix arriving: affected for the older version, fixed for the newer.
+jq -n --argjson p "$p" --argjson q "$q" '{"@context": "https://openvex.dev/ns/v0.2.0", "@id": "https://example.test/v",
+  author: "t", timestamp: "2026-01-01T00:00:00Z", version: 1, statements: [
+  {vulnerability: {name: "CVE-1"}, products: [$p], status: "affected", action_statement: "x"},
+  {vulnerability: {name: "CVE-1"}, products: [$q], status: "fixed", status_notes: "x"}]}' > "$vx/CVE-1.json"
+good glibc | jq -c --arg s "$sha" '.lines["glibc-2.44"] = {status: "fixed", fix: [$s]}' > "$vx/evidence/CVE-1.json"
+./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 \
+  && ok "vex-check accepts fixed evidence over an older affected statement" \
+  || fail "vex-check refuses fixed evidence over an older affected statement"
+evid "affected status over a fixed statement" "$(good glibc)"
 rm -f "$vx/evidence/CVE-1.json"
 grep -q 'scripts/vex-carry.sh' .github/workflows/temper-nightly.yml && grep -qF '"$message" images/ vex/' .github/workflows/temper-nightly.yml \
   && grep -q 'tests/vex-checks.sh' .github/workflows/temper-build.yml \
