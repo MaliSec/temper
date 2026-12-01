@@ -804,6 +804,82 @@ for ev in vex/evidence/*.json; do
 done
 [ -z "$bad" ] && ok "every VEX check is valid Python or C" || fail "VEX checks that do not parse or compile:$bad"
 
+echo "== vex-carry.sh: versions past releases shipped =="
+# A project whose releases shipped glibc-2.44 r0 (outside the window), r1,
+# r2, r3, and a tag with no published release r9; the lockfile now ships
+# r4. A stub gh lists the releases and finds no Wolfi recipe, so a fixed
+# statement is not extended and each version it would cover is listed.
+cp_="$TMP/carry"; cs="$TMP/cstub"; mkdir -p "$cp_/images/app" "$cp_/vex/evidence" "$cs"
+printf 'name=temper\ntitle=Temper\nrepo=MaliSec/temper\nrelease_workflow=r.yml\nimages=ghcr.io/malisec/temper\n' > "$cp_/project.env"
+lockv() { jq -n --arg v "2.44-$1" '{contents: {packages: [{name: "glibc-2.44", version: $v, architecture: "x86_64"}]}}' > "$cp_/images/app/apko.lock.json"; }
+day() { date -u -d "-$1 days" +%Y.%m.%d; }
+git -C "$cp_" init -q
+for rel in "60 r0" "3 r1" "2 r2" "1 r3" "1.9 r9"; do
+  read -r ago v <<<"$rel"
+  case "$ago" in *.9) t="$(day 1).9" ;; *) t=$(day "$ago") ;; esac
+  lockv "$v"; git -C "$cp_" add -A; git -C "$cp_" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -qm "$t"; git -C "$cp_" -c tag.gpgSign=false tag "$t"
+done
+lockv r4
+cat > "$cs/gh" <<EOF
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "api repos/wolfi-dev/os/commits?"*) [ -z "\${RECIPE:-}" ] || echo 0123456789abcdef0123456789abcdef01234567 ;;
+  "api repos/wolfi-dev/os/contents/"*) [ -n "\${RECIPE:-}" ] && [ -f "\$RECIPE" ] && cat "\$RECIPE" ;;
+  "release list") [ -z "\${FAIL_RELEASES:-}" ] || exit 1
+    printf '%s\n' $(day 60) $(day 3) $(day 2) $(day 1) \${EXTRA_RELEASE:-} ;;
+esac
+EOF
+chmod +x "$cs/gh"
+stmt() { jq -nc --arg s "$1" --argjson v "$2" '{vulnerability: {name: "CVE-1"}, status: $s, status_notes: "x", impact_statement: "x",
+  justification: "vulnerable_code_not_present",
+  products: [{"@id": "pkg:oci/app?repository_url=ghcr.io/malisec/temper/app", subcomponents: [$v[] | {"@id": ("pkg:apk/wolfi/glibc-2.44@2.44-" + .)}]}]}'; }
+carry_case() { # carry_case <status> <versions named>
+  jq -n --argjson s "$(stmt "$1" "$2")" '{"@context": "https://openvex.dev/ns/v0.2.0", "@id": "x", author: "t", timestamp: "t", version: 1, statements: [$s]}' > "$cp_/vex/CVE-1.json"
+  jq -n --arg st "$1" '{vulnerability: "CVE-1", project: "glibc", issue: "bz-1", upstream: ["0123456789abcdef0123456789abcdef01234567"],
+    check: "x.c", lines: {"glibc-2.44": {status: $st, fix: ["0123456789abcdef0123456789abcdef01234567"]}}}' > "$cp_/vex/evidence/CVE-1.json"
+  PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1
+}
+out=$(carry_case fixed '["r1","r4"]') || true
+listed=$(grep -oE '^- CVE-1 glibc-2\.44 2\.44-r[0-9]( \(shipped by [0-9.]+\))?: [^:]+: no recipe' <<<"$out" | sort | paste -sd'|') || true
+[ "$listed" = "- CVE-1 glibc-2.44 2.44-r2 (shipped by $(day 2)): glibc-2.44 2.44-r2: no recipe|- CVE-1 glibc-2.44 2.44-r3 (shipped by $(day 1)): glibc-2.44 2.44-r3: no recipe" ] \
+  && ok "the carry considers versions released after the first one a statement names, in the window, released only" \
+  || fail "the carry considered the wrong past versions: ${listed:-none}"
+out=$(carry_case fixed '["r0"]') || true
+listed=$(grep -oE '^- CVE-1 glibc-2\.44 2\.44-r[0-9] \(shipped by [0-9.]+\)' <<<"$out" | sort | paste -sd'|') || true
+[ "$listed" = "- CVE-1 glibc-2.44 2.44-r1 (shipped by $(day 3))|- CVE-1 glibc-2.44 2.44-r2 (shipped by $(day 2))|- CVE-1 glibc-2.44 2.44-r3 (shipped by $(day 1))" ] \
+  && ok "the carry finds the first version a statement names in releases older than the window" \
+  || fail "the carry lost the versions after one named outside the window: ${listed:-none}"
+carry_degraded() { # carry_degraded <description> <env...>: still carries current versions, and says why
+  local o rc=0
+  carry_case fixed '["r1"]' >/dev/null || true
+  o=$(env "${@:2}" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) || rc=$?
+  [ "$rc" = 0 ] && grep -qF '**Past releases not checked:**' <<<"$o" && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: ' <<<"$o" \
+    && ! grep -qF 'shipped by' <<<"$o" && ok "$1" || fail "$1 (exit $rc): $o"
+}
+carry_degraded "without the releases, the carry still handles current versions and says past releases were not checked" FAIL_RELEASES=1
+out=$(carry_case not_affected '["r1"]') || true
+grep -qF 'app: glibc-2.44 2.44-r4 (not_affected)' <<<"$out" \
+  && grep -qF "2.44-r2 not carried (not_affected): shipped by $(day 2) only, which no image check covers" <<<"$out" \
+  && [ "$(jq -c '[.statements[0].products[0].subcomponents[]."@id"]' "$cp_/vex/CVE-1.json")" \
+       = '["pkg:apk/wolfi/glibc-2.44@2.44-r1","pkg:apk/wolfi/glibc-2.44@2.44-r4"]' ] \
+  && ok "not_affected is extended to the versions images ship now, not to versions only a past release shipped" \
+  || fail "the carry extended not_affected wrongly: $out"
+carry_case fixed '["r1"]' >/dev/null || true
+printf 'package:\n  name: glibc-2.44\n  version: "2.44"\n  epoch: 4\npipeline:\n  - uses: git-checkout\n    with:\n      repository: https://sourceware.org/git/glibc.git\n' > "$TMP/recipe.yaml"
+out=$(RECIPE="$TMP/recipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) \
+  && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: glibc-2.44 2.44-r4: the recipe has 0 expected commits' <<<"$out" \
+  && grep -qF '2.44-r2 (shipped by' <<<"$out" \
+  && ok "a recipe without an expected commit is listed for review, and the carry goes on" \
+  || fail "a recipe without an expected commit stopped the carry: $out"
+out=$(RECIPE="$TMP/no-such-recipe" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh 2>&1) \
+  && grep -qF -- '- CVE-1 glibc-2.44 2.44-r4: glibc-2.44 2.44-r4: cannot read the recipe at wolfi-dev/os 01234567' <<<"$out" \
+  && ok "a recipe that cannot be read is listed for review, and the carry goes on" \
+  || fail "a recipe that cannot be read stopped the carry: $out"
+carry_degraded "with a release tag not fetched, the carry still handles current versions and says past releases were not checked" EXTRA_RELEASE=2099.01.01
+step 'Carry VEX statements' | grep -qF "git fetch -q --depth=1 origin '+refs/tags/*:refs/tags/*' || echo" \
+  && ok "the nightly fetches the release tags before the carry" \
+  || fail "the nightly carry runs without the release tags"
+
 echo "== rollback-latest.sh: fail-closed interfaces =="
 expect_fail "rollback without a tag fails" ./scripts/rollback-latest.sh
 expect_fail "rollback with a malformed tag fails" ./scripts/rollback-latest.sh 2026.1.1

@@ -6,6 +6,13 @@
 # request's CI then runs each statement's behavioural check in the built
 # images (tests/vex-checks.sh) on both architectures.
 #
+# It also extends them to versions that releases from the last CARRY_DAYS
+# days (default 30) shipped, after the first one a statement names: a
+# version whose recipe was published after the lockfiles moved past it.
+# Those rest on the source alone, since no image check runs for them, so
+# a not_affected statement is not extended to them. Release tags
+# (YYYY.MM.DD[.N]) must be fetched; without them, the summary says so.
+#
 # For a new version of a package line, Wolfi's recipe for exactly that
 # version (wolfi-dev/os history) gives the upstream commit it builds (the
 # evidence's project: cpython or glibc) and the commits it cherry-picks.
@@ -59,7 +66,57 @@ for d in images/*/; do
   dirs_of[$r]+="$n "
 done
 
-# recipe <project> <package> <version-rN>: "<wolfi commit> <upstream commit>
+# shipped.tsv: <order> <tag> <repository> <package> <version> <recent> for
+# each package line with evidence, in each published release, oldest first;
+# <recent> is 1 for a release of the window. Older releases only find the
+# first version a statement names.
+mapfile -t lines < <(jq -r '.lines | keys[]' vex/evidence/*.json 2>/dev/null | sort -u)
+cutoff=$(date -u -d "-${CARRY_DAYS:-30} days" +%Y.%m.%d)
+# Without them, the current versions are still carried and the summary
+# says the releases were not checked.
+tags=() history=""
+if releases=$(gh release list --repo "$PROJECT_REPO" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName'); then
+  mapfile -t tags < <(grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' <<<"$releases" | sort -V)
+  for t in "${tags[@]}"; do
+    git rev-parse -q --verify "refs/tags/$t" >/dev/null || { history="release tag $t is not fetched"; tags=(); break; }
+  done
+else
+  history="the releases of $PROJECT_REPO could not be listed"
+fi
+[ -z "$history" ] || echo "::warning::vex-carry: past releases not checked: $history" >&2
+: > "$work/shipped.tsv"
+for i in "${!tags[@]}"; do
+  t=${tags[$i]} recent=0
+  [[ "$t" < "$cutoff" ]] || recent=1
+  for d in $(git ls-tree --name-only "$t" images/); do
+    n=$(basename "$d"); r=$n
+    git cat-file -e "$t:$d/repo" 2>/dev/null && r=$(git show "$t:$d/repo" | tr -d '[:space:]')
+    git cat-file -e "$t:$d/apko.lock.json" 2>/dev/null || continue
+    git show "$t:$d/apko.lock.json" | jq -r --arg i "$i" --arg t "$t" --arg r "$r" --arg c "$recent" --args '
+      .contents.packages[] | select(.name | IN($ARGS.positional[])) | [$i, $t, $r, .name, .version, $c] | @tsv' \
+      "${lines[@]}" >> "$work/shipped.tsv"
+  done
+done
+
+# candidates <doc> <package>: "<repository> <version> <tag>" for each version
+# to consider: those the lockfiles ship (tag empty), then those releases
+# of the window shipped after the first version a statement names for that
+# repository.
+candidates() {
+  local doc=$1 pkg=$2 repo d
+  for repo in "${!dirs_of[@]}"; do
+    for d in ${dirs_of[$repo]}; do
+      jq -r --arg n "$pkg" --arg r "$repo" '.contents.packages[] | select(.name == $n) | [$r, .version, ""] | @tsv' "images/$d/apko.lock.json"
+    done
+  done | sort -u
+  awk -F'\t' -v OFS='\t' 'NR == FNR { named[$1 FS $2] = 1; next }
+    $4 == pkg { if (named[$3 FS $5]) on[$3] = 1; if (on[$3] && $6 == 1 && !seen[$3 FS $5]++) print $3, $5, $2 }' pkg="$pkg" \
+    <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '.statements[].products[] | (."@id" | capture("^pkg:oci/(?<r>[^?]+)").r) as $r
+        | .subcomponents[]? | ."@id" | select(startswith($pk)) | [$r, ltrimstr($pk)] | @tsv' "$doc") \
+    <(sort -t$'\t' -k1,1n "$work/shipped.tsv")
+}
+
+# recipe <project> <package> <version-rN>: sets r to "<wolfi commit> <upstream commit>
 # <cherry-picked commits...>" from the newest wolfi-dev/os commit whose
 # recipe builds exactly that version.
 declare -A recipe_cache
@@ -68,11 +125,12 @@ recipe() {
   if [ -z "${recipe_cache[$key]+x}" ]; then
     local ver=${full%-r*} epoch=${full##*-r} found="" sha y v e commits repo
     for sha in $(gh api "repos/$WOLFI/commits?path=$pkg.yaml&per_page=100" --jq '.[].sha'); do
-      y=$(gh api "repos/$WOLFI/contents/$pkg.yaml?ref=$sha" -H 'Accept: application/vnd.github.raw')
+      y=$(gh api "repos/$WOLFI/contents/$pkg.yaml?ref=$sha" -H 'Accept: application/vnd.github.raw') \
+        || { found="error: $pkg $full: cannot read the recipe at $WOLFI ${sha:0:8}"; break; }
       v=$(sed -nE 's/^  version: "?([^" #]+)"?.*$/\1/p' <<<"$y" | head -1)
       e=$(sed -nE 's/^  epoch: ([0-9]+).*$/\1/p' <<<"$y" | head -1)
       [ "$v" = "$ver" ] && [ "$e" = "$epoch" ] || continue
-      commits=$(grep -E "^ +expected-commit: [0-9a-f]{40}$" <<<"$y" | awk '{print $2}')
+      commits=$(grep -E "^ +expected-commit: [0-9a-f]{40}$" <<<"$y" | awk '{print $2}' || true)
       [ "$(wc -w <<<"$commits")" = 1 ] || { found="error: $pkg $full: the recipe has $(wc -w <<<"$commits") expected commits"; break; }
       repo=$(sed -nE 's/^ +repository: ([^ ]+)$/\1/p' <<<"$y" | head -1)
       [[ " ${recipe_repos[$project]} " == *" $repo "* ]] \
@@ -82,13 +140,13 @@ recipe() {
     done
     recipe_cache[$key]=${found:-"error: $pkg $full: no recipe in the last 100 commits of $WOLFI builds it"}
   fi
-  printf '%s\n' "${recipe_cache[$key]}"
+  r=${recipe_cache[$key]}
 }
 
 declare -A fetched
 fetch() { # fetch <project> <commit>
   [ -n "${fetched[$1@$2]:-}" ] && return
-  git -C "$work/$1" fetch -q --filter=blob:none origin "$2"
+  git -C "$work/$1" fetch -q --filter=blob:none origin "$2" || return 1
   fetched[$1@$2]=1
 }
 ancestor() { # ancestor <project> <commit> <of>: false if <commit> is not in the fetched history
@@ -108,8 +166,8 @@ for ev in vex/evidence/*.json; do
   changed=false
   while IFS=$'\t' read -r pkg status fixes; do
     read -ra fix <<<"$fixes"
-    # Each (repository, version) the lockfiles ship that no statement covers.
-    while IFS=$'\t' read -r repo ver; do
+    # Each (repository, version) shipped that no statement covers.
+    while IFS=$'\t' read -r repo ver tag; do
       sub="pkg:apk/wolfi/$pkg@$ver"
       product="pkg:oci/$repo?repository_url=$REGISTRY_REPO/$repo"
       jq -e --arg p "$product" --arg s "$sub" \
@@ -119,13 +177,18 @@ for ev in vex/evidence/*.json; do
         '[.statements | to_entries[] | select(.value.status == $st and any(.value.products[];
           ."@id" == $p and any(.subcomponents[]; ."@id" | startswith($pk)))) | .key][0] // empty' "$doc")
       [ -n "$idx" ] || { review+=("$cve $repo: $pkg $ver not carried: no $status statement names $repo and $pkg"); continue; }
-      ok=false reason="" src=""
+      ok=false reason="" src="" past=${tag:+; shipped by $tag, source only}
+      if [ "$status" = not_affected ] && [ -n "$tag" ]; then
+        review+=("$cve $repo: $pkg $ver not carried (not_affected): shipped by $tag only, which no image check covers")
+        continue
+      fi
       if [ "$status" != not_affected ]; then
-        r=$(recipe "$project" "$pkg" "$ver")
-        if [[ "$r" == error:* ]]; then review+=("$cve $pkg $ver: ${r#error: }"); continue; fi
+        recipe "$project" "$pkg" "$ver"
+        if [[ "$r" == error:* ]]; then review+=("$cve $pkg $ver${tag:+ (shipped by $tag)}: ${r#error: }"); continue; fi
         read -r wolfi src picks <<<"$r"
         read -ra picked <<<"${picks:-}"
-        fetch "$project" "$src"
+        fetch "$project" "$src" \
+          || { review+=("$cve $pkg $ver${tag:+ (shipped by $tag)}: cannot fetch $project ${src:0:8}"); continue; }
       fi
       case "$status" in
         fixed)
@@ -147,15 +210,11 @@ for ev in vex/evidence/*.json; do
           '(.statements[$i].products[] | select(."@id" == $p) | .subcomponents) += [{"@id": $s}]' "$doc" > "$work/doc.json"
         mv "$work/doc.json" "$doc"
         changed=true
-        carried+=("$cve $repo: $pkg $ver ($status${src:+; $project ${src:0:8}})")
+        carried+=("$cve $repo: $pkg $ver ($status${src:+; $project ${src:0:8}}$past)")
       else
-        review+=("$cve $repo: $pkg $ver not carried ($status): $reason")
+        review+=("$cve $repo: $pkg $ver not carried ($status${tag:+; shipped by $tag}): $reason")
       fi
-    done < <(for repo in "${!dirs_of[@]}"; do
-      for d in ${dirs_of[$repo]}; do
-        jq -r --arg n "$pkg" --arg r "$repo" '.contents.packages[] | select(.name == $n) | [$r, .version] | @tsv' "images/$d/apko.lock.json"
-      done
-    done | sort -u)
+    done < <(candidates "$doc" "$pkg" | awk -F'\t' '!seen[$1 FS $2]++')
   done < <(jq -r '.lines | to_entries[] | [.key, .value.status, ((.value.fix // []) | join(" "))] | @tsv' "$ev")
   if $changed; then
     jq --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.version += 1 | .timestamp = $ts' "$doc" > "$work/doc.json"
@@ -165,8 +224,12 @@ done
 
 echo "### VEX statements"
 echo
-if [ "${#carried[@]}" = 0 ] && [ "${#review[@]}" = 0 ]; then
+if [ "${#carried[@]}" = 0 ] && [ "${#review[@]}" = 0 ] && [ -z "$history" ]; then
   echo "Every statement with evidence covers the versions this relock ships."
+fi
+if [ -n "$history" ]; then
+  echo "**Past releases not checked:** $history. Versions only they shipped wait for the next run."
+  echo
 fi
 if [ "${#carried[@]}" -gt 0 ]; then
   echo "Extended to the new versions (the behavioural checks run in this PR's CI):"
