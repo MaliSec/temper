@@ -66,35 +66,37 @@ for d in images/*/; do
   dirs_of[$r]+="$n "
 done
 
-# shipped.tsv: <order> <tag> <repository> <package> <version> for each
-# package line with evidence, in each release of the window, oldest first.
-# A tag counts only once its GitHub release is published.
+# shipped.tsv: <order> <tag> <repository> <package> <version> <recent> for
+# each package line with evidence, in each published release, oldest first;
+# <recent> is 1 for a release of the window. Older releases only find the
+# first version a statement names.
 mapfile -t lines < <(jq -r '.lines | keys[]' vex/evidence/*.json 2>/dev/null | sort -u)
 cutoff=$(date -u -d "-${CARRY_DAYS:-30} days" +%Y.%m.%d)
-mapfile -t released < <(gh release list --repo "$PROJECT_REPO" --limit 100 --exclude-drafts --json tagName --jq '.[].tagName' \
-  | grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' | sort -V)
-tags=()
-for t in "${released[@]}"; do
+releases=$(gh release list --repo "$PROJECT_REPO" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName') \
+  || { echo "vex-carry: cannot list the releases of $PROJECT_REPO" >&2; exit 1; }
+mapfile -t tags < <(grep -E '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9][0-9]*)?$' <<<"$releases" | sort -V)
+for t in "${tags[@]}"; do
   git rev-parse -q --verify "refs/tags/$t" >/dev/null \
     || { echo "vex-carry: release tag $t is not fetched; run git fetch --tags" >&2; exit 1; }
-  [[ "$t" < "$cutoff" ]] || tags+=("$t")
 done
 : > "$work/shipped.tsv"
 for i in "${!tags[@]}"; do
-  t=${tags[$i]}
+  t=${tags[$i]} recent=0
+  [[ "$t" < "$cutoff" ]] || recent=1
   for d in $(git ls-tree --name-only "$t" images/); do
     n=$(basename "$d"); r=$n
     git cat-file -e "$t:$d/repo" 2>/dev/null && r=$(git show "$t:$d/repo" | tr -d '[:space:]')
     git cat-file -e "$t:$d/apko.lock.json" 2>/dev/null || continue
-    git show "$t:$d/apko.lock.json" | jq -r --arg i "$i" --arg t "$t" --arg r "$r" --args '
-      .contents.packages[] | select(.name | IN($ARGS.positional[])) | [$i, $t, $r, .name, .version] | @tsv' \
+    git show "$t:$d/apko.lock.json" | jq -r --arg i "$i" --arg t "$t" --arg r "$r" --arg c "$recent" --args '
+      .contents.packages[] | select(.name | IN($ARGS.positional[])) | [$i, $t, $r, .name, .version, $c] | @tsv' \
       "${lines[@]}" >> "$work/shipped.tsv"
   done
 done
 
 # candidates <doc> <package>: "<repository> <version> <tag>" for each version
 # to consider: those the lockfiles ship (tag empty), then those releases
-# shipped after the first version a statement names for that repository.
+# of the window shipped after the first version a statement names for that
+# repository.
 candidates() {
   local doc=$1 pkg=$2 repo d
   for repo in "${!dirs_of[@]}"; do
@@ -103,7 +105,7 @@ candidates() {
     done
   done | sort -u
   awk -F'\t' -v OFS='\t' 'NR == FNR { named[$1 FS $2] = 1; next }
-    $4 == pkg { if (named[$3 FS $5]) on[$3] = 1; if (on[$3] && !seen[$3 FS $5]++) print $3, $5, $2 }' pkg="$pkg" \
+    $4 == pkg { if (named[$3 FS $5]) on[$3] = 1; if (on[$3] && $6 == 1 && !seen[$3 FS $5]++) print $3, $5, $2 }' pkg="$pkg" \
     <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '.statements[].products[] | (."@id" | capture("^pkg:oci/(?<r>[^?]+)").r) as $r
         | .subcomponents[]? | ."@id" | select(startswith($pk)) | [$r, ltrimstr($pk)] | @tsv' "$doc") \
     <(sort -t$'\t' -k1,1n "$work/shipped.tsv")

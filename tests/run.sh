@@ -813,7 +813,8 @@ lockv r4
 cat > "$cs/gh" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  "release list") printf '%s\n' $(day 60) $(day 3) $(day 2) $(day 1) \${EXTRA_RELEASE:-} ;;
+  "release list") [ -z "\${FAIL_RELEASES:-}" ] || exit 1
+    printf '%s\n' $(day 60) $(day 3) $(day 2) $(day 1) \${EXTRA_RELEASE:-} ;;
 esac
 EOF
 chmod +x "$cs/gh"
@@ -831,6 +832,13 @@ listed=$(grep -oE '^- CVE-1 glibc-2\.44 2\.44-r[0-9]( \(shipped by [0-9.]+\))?: 
 [ "$listed" = "- CVE-1 glibc-2.44 2.44-r2 (shipped by $(day 2)): glibc-2.44 2.44-r2: no recipe|- CVE-1 glibc-2.44 2.44-r3 (shipped by $(day 1)): glibc-2.44 2.44-r3: no recipe" ] \
   && ok "the carry considers versions released after the first one a statement names, in the window, released only" \
   || fail "the carry considered the wrong past versions: ${listed:-none}"
+out=$(carry_case fixed '["r0"]') || true
+listed=$(grep -oE '^- CVE-1 glibc-2\.44 2\.44-r[0-9] \(shipped by [0-9.]+\)' <<<"$out" | sort | paste -sd'|') || true
+[ "$listed" = "- CVE-1 glibc-2.44 2.44-r1 (shipped by $(day 3))|- CVE-1 glibc-2.44 2.44-r2 (shipped by $(day 2))|- CVE-1 glibc-2.44 2.44-r3 (shipped by $(day 1))" ] \
+  && ok "the carry finds the first version a statement names in releases older than the window" \
+  || fail "the carry lost the versions after one named outside the window: ${listed:-none}"
+expect_fail "the carry refuses to run when the releases cannot be listed" \
+  env FAIL_RELEASES=1 PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh
 out=$(carry_case not_affected '["r1"]') || true
 grep -qF 'app: glibc-2.44 2.44-r4 (not_affected)' <<<"$out" \
   && grep -qF "2.44-r2 not carried (not_affected): shipped by $(day 2) only, which no image check covers" <<<"$out" \
