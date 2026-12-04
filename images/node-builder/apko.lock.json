@@ -48,22 +48,22 @@
       },
       {
         "name": "ca-certificates-bundle",
-        "url": "https://packages.wolfi.dev/os/x86_64/ca-certificates-bundle-20261020-r1.apk",
-        "version": "20261020-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/ca-certificates-bundle-20261118-r0.apk",
+        "version": "20261118-r0",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-17491",
-          "checksum": "sha1-KM8rfs/fuIpS1nqnIz9biSSN5L4="
+          "range": "bytes=0-21269",
+          "checksum": "sha1-MBPRPk9vWcZci2HFWoBf5wFjCng="
         },
         "data": {
-          "range": "bytes=17492-125325",
-          "checksum": "sha256-aQUjFUgyzz519vTqFQvtDnCOF9AEZAP1xuvVexOhZZA="
+          "range": "bytes=21270-122238",
+          "checksum": "sha256-imgL92UKNyFdGNODQ0mh0/SdPA9Jomjx16kYsEX9CeQ="
         },
-        "checksum": "Q1KM8rfs/fuIpS1nqnIz9biSSN5L4="
+        "checksum": "Q1MBPRPk9vWcZci2HFWoBf5wFjCng="
       },
       {
         "name": "libgcc",
@@ -485,22 +485,22 @@
       },
       {
         "name": "npm-12",
-        "url": "https://packages.wolfi.dev/os/x86_64/npm-12-12.2.3-r1.apk",
-        "version": "12.2.3-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/npm-12-12.2.3-r2.apk",
+        "version": "12.2.3-r2",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-21627",
-          "checksum": "sha1-JY2mtllyQcrem79ApY6MWOXS+ho="
+          "range": "bytes=0-21635",
+          "checksum": "sha1-U8pibMM/5nmzBA4SaOGpF8TKMxA="
         },
         "data": {
-          "range": "bytes=21628-2037456",
-          "checksum": "sha256-Q9WjcXcy7EeqnC7w0C9ih1JvYtuuihjo+aGhlAPeFt4="
+          "range": "bytes=21636-2039295",
+          "checksum": "sha256-38cHszhkAXpJJbfHFH815vn4ToG+F/6tsC4rrF1lb9s="
         },
-        "checksum": "Q1JY2mtllyQcrem79ApY6MWOXS+ho="
+        "checksum": "Q1U8pibMM/5nmzBA4SaOGpF8TKMxA="
       },
       {
         "name": "openssl-3.6-libcrypto",
@@ -561,22 +561,22 @@
       },
       {
         "name": "ca-certificates-bundle",
-        "url": "https://packages.wolfi.dev/os/aarch64/ca-certificates-bundle-20261020-r1.apk",
-        "version": "20261020-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/ca-certificates-bundle-20261118-r0.apk",
+        "version": "20261118-r0",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-17526",
-          "checksum": "sha1-hm7OLFBVsM1J2wx9EEwekebZs2A="
+          "range": "bytes=0-21304",
+          "checksum": "sha1-Ck5zIcB9TB4TLDRMUYW1vUXaeCY="
         },
         "data": {
-          "range": "bytes=17527-125357",
-          "checksum": "sha256-k+JTFszFZNxDjI9RxIXYnpijhRvuAM5KzhgampYWkdg="
+          "range": "bytes=21305-122275",
+          "checksum": "sha256-eqrjR4NDRWg1YMUSitXBnyJD9dM1IcTPPTo6UsHZ+q0="
         },
-        "checksum": "Q1hm7OLFBVsM1J2wx9EEwekebZs2A="
+        "checksum": "Q1Ck5zIcB9TB4TLDRMUYW1vUXaeCY="
       },
       {
         "name": "libgcc",
@@ -998,22 +998,22 @@
       },
       {
         "name": "npm-12",
-        "url": "https://packages.wolfi.dev/os/aarch64/npm-12-12.2.3-r1.apk",
-        "version": "12.2.3-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/npm-12-12.2.3-r2.apk",
+        "version": "12.2.3-r2",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-21667",
-          "checksum": "sha1-pbvZZ8gbQC+txV7WYcoagYJD6WI="
+          "range": "bytes=0-21671",
+          "checksum": "sha1-47YJny2xgoqZGFUcJS1ADeym3lU="
         },
         "data": {
-          "range": "bytes=21668-2037494",
-          "checksum": "sha256-smyojHBiZPP4iDUL8KFXZ12rwQgPQxl4+fu0dodZklQ="
+          "range": "bytes=21672-2039338",
+          "checksum": "sha256-dqfeCmpTe+xgPy7Whn4pBvhrTvc71FNRkTaquQsV1fY="
         },
-        "checksum": "Q1pbvZZ8gbQC+txV7WYcoagYJD6WI="
+        "checksum": "Q147YJny2xgoqZGFUcJS1ADeym3lU="
       },
       {
         "name": "openssl-3.6-libcrypto",
