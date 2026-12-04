@@ -9,7 +9,7 @@
       {
         "name": "melange.rsa.pub",
         "url": "melange.rsa.pub",
-        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAysUgn6/NoMivjxryA0E8\n6rh4/HqyUEnLyKzFZVX1hkPYLF/49VZC87PPNqqwdxBinyimA7zRBF/OD7SWZKqU\nkWRkuQQ5QLfwLyVef7vAhOaOdfq3usy5THiOOYnaSoybEF38mPnEFgE6N+SvSpj8\nn6TBwr4dJpOYc/DUM5uoErTKs6VQaJyroTQ0jD5gswsDY811aTCrr7vSuOAH8XoG\naqjDXn/xRO44NhFRjXQ3kq38d2FyNJ0N6D2j11VrbXD2mcRPvS5xO9NCBohfKKd9\n1sZtq4ML/5JMdhG/LHHXGiI+n/ur9MiFd41uFekiivNbq+dMBvuzli+80N1UpoR1\nhdTJglAGuD4BmPnPQleVxJRyIvhAec0iEAfgansqHP3uQqtPlJt/a9QGiJbA3t+s\ntK5ezWs2pOVh7XK3sBdaSw4hjpbxCZXW9WkXPBHXOjwQ0ZYxyadet/DmlyqBENyr\nmiWlE6/lgn1jldgjn4d9dGmKgw1traO71oEmJ4jZ47Emh/p2/1TKeH2enHIv/zyd\nGn3KElVttYD10pwJGbODHOM/bqnSkym+KwlfIpUHe6OfClUapZOSqDzByZ1QfhZ6\n5guKEWcBQ909VCtCVBJNxyxi0NMjfvBaW8al1j7+A1CjFJObgQtu27NODrRYVfuM\nwY2L+lp+vJOyCe1oJl85BnkCAwEAAQ==\n-----END PUBLIC KEY-----\n"
+        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAnTYJnru/OexLvqb2CLdR\nbmgaWwhfM4bHAbc9Ypny1ZHXYY4hobtNCwP1rJNQ6JNd52eNB7LNDwbuq8Sq+tig\nu8Yo3JsixOj1RehbNNY8rCSbRDsLgGkHhoqq44JplhPIr3AQZf2O7nDv9NuOmf+/\n7Z7vco8UrX0w2uG/ai6xqRxnV+zBsn9K+ZUytWvWEThqen0n2bvbdkylpCFB+ABY\nUm6KgTdzkA75g61FiliOpKqKkzeaOmsvbUvLu+zljiOZOw27uiSDi6DbMGoXMvzO\nodnlZkEpqK5iVSULRtR1wpMTo50OCi046lLSUwM0SEBdUb6JqLyAUaxkt/sAwxjE\nI2CdnzXIS0o7h6keUk3yvgQqBs+6cDbQ7XzJm/8lncRkpRbWhh+pxPe2hj1I31wy\nV48QVRlmCJxcfs6TCIJ6a27FRiszaUoYWBkhGWNQwcjzn6cuTufAqPm0yqXAQqqf\nqJZLyVGpkR8JEAcfUouzX4QFC/uCFVWP7f1EgL2DQYepza8N6DMtZDOr+Saa7s/n\nI3IKHPXxo/n0UYr5PN/1eB0a4z+Quq581fjTnZwbqKUxq3u+XE5imwq9Blt7cdO+\nZP8ilu5sOJDUERL0x6nr78I6dtRWNM8qXbWrpxceT9cmxV3AXm1vhkTcwqXOxCgr\nU26CEcPPS7JK8QyeKAZYVVECAwEAAQ==\n-----END PUBLIC KEY-----\n"
       },
       {
         "name": "packages.wolfi.dev/os/wolfi-signing.rsa.pub",
@@ -63,22 +63,22 @@
       },
       {
         "name": "ca-certificates-bundle",
-        "url": "https://packages.wolfi.dev/os/x86_64/ca-certificates-bundle-20261020-r1.apk",
-        "version": "20261020-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/ca-certificates-bundle-20261118-r0.apk",
+        "version": "20261118-r0",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-17491",
-          "checksum": "sha1-KM8rfs/fuIpS1nqnIz9biSSN5L4="
+          "range": "bytes=0-21269",
+          "checksum": "sha1-MBPRPk9vWcZci2HFWoBf5wFjCng="
         },
         "data": {
-          "range": "bytes=17492-125325",
-          "checksum": "sha256-aQUjFUgyzz519vTqFQvtDnCOF9AEZAP1xuvVexOhZZA="
+          "range": "bytes=21270-122238",
+          "checksum": "sha256-imgL92UKNyFdGNODQ0mh0/SdPA9Jomjx16kYsEX9CeQ="
         },
-        "checksum": "Q1KM8rfs/fuIpS1nqnIz9biSSN5L4="
+        "checksum": "Q1MBPRPk9vWcZci2HFWoBf5wFjCng="
       },
       {
         "name": "glibc-2.44-locale-posix",
@@ -385,25 +385,6 @@
         "checksum": "Q1AQ1Av871+Wckmh86XK5imayowws="
       },
       {
-        "name": "xz",
-        "url": "https://packages.wolfi.dev/os/x86_64/xz-5.8.4-r2.apk",
-        "version": "5.8.4-r2",
-        "architecture": "x86_64",
-        "signature": {
-          "range": "",
-          "checksum": ""
-        },
-        "control": {
-          "range": "bytes=0-19028",
-          "checksum": "sha1-EeSxd5wMDXLnsHXi897R5cTirAA="
-        },
-        "data": {
-          "range": "bytes=19029-408351",
-          "checksum": "sha256-KF1hwRBfbJ7rl+2Va1KMdX7B3oWBP3ftdl4z3PLiHcU="
-        },
-        "checksum": "Q1EeSxd5wMDXLnsHXi897R5cTirAA="
-      },
-      {
         "name": "openssl-4.0-libssl",
         "url": "https://packages.wolfi.dev/os/x86_64/openssl-4.0-libssl-4.0.4-r0.apk",
         "version": "4.0.4-r0",
@@ -440,6 +421,25 @@
           "checksum": "sha256-g5uYMxP2dNoWfcT77QfVz/qwuENhZycGd8JItrHoS4g="
         },
         "checksum": "Q1FgOP0FA9NlyDwHL/PTdIyrqWXd4="
+      },
+      {
+        "name": "xz",
+        "url": "https://packages.wolfi.dev/os/x86_64/xz-5.8.5-r0.apk",
+        "version": "5.8.5-r0",
+        "architecture": "x86_64",
+        "signature": {
+          "range": "",
+          "checksum": ""
+        },
+        "control": {
+          "range": "bytes=0-22060",
+          "checksum": "sha1-w/LDD7HBd7IuW3UE9aBoMVOmoHY="
+        },
+        "data": {
+          "range": "bytes=22061-421842",
+          "checksum": "sha256-qSsbJrKONmvkim4Ito5Eis37nnl21GzuST20MASS2gg="
+        },
+        "checksum": "Q1w/LDD7HBd7IuW3UE9aBoMVOmoHY="
       },
       {
         "name": "sqlite-libs",
@@ -580,15 +580,15 @@
         "version": "0.1.0-r0",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-qrqf1ptv0KtDPoOncK4cDoQDMtA="
+          "range": "bytes=0-645",
+          "checksum": "sha1-vJdzVMLcZOZB/MbW9/QVV7vAMtM="
         },
         "control": {
-          "range": "bytes=647-2404",
+          "range": "bytes=646-2403",
           "checksum": "sha1-cmiJN8S9aW4UFcFnegQQbI1Oh3s="
         },
         "data": {
-          "range": "bytes=2405-3021736",
+          "range": "bytes=2404-3021735",
           "checksum": "sha256-rscOOocnIizc5YakZN7ucfQkbG248PycFSwKZB9gn9k="
         },
         "checksum": "Q1cmiJN8S9aW4UFcFnegQQbI1Oh3s="
@@ -599,15 +599,15 @@
         "version": "0.1.0-r1",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-643",
-          "checksum": "sha1-mCLFBnwkD8JQLWP/0vLUNIFm62A="
+          "range": "bytes=0-648",
+          "checksum": "sha1-wPfU5840LfkJAzsioSAY4OrCRTQ="
         },
         "control": {
-          "range": "bytes=644-1742",
+          "range": "bytes=649-1747",
           "checksum": "sha1-5MNGW7+vmGRH1MKXjDrxusE+61o="
         },
         "data": {
-          "range": "bytes=1743-6348",
+          "range": "bytes=1748-6353",
           "checksum": "sha256-+alvzCtPGwE7GwgZDJ+N4sdAirSZARqbLKajmucFC4Q="
         },
         "checksum": "Q15MNGW7+vmGRH1MKXjDrxusE+61o="
@@ -652,22 +652,22 @@
       },
       {
         "name": "ca-certificates-bundle",
-        "url": "https://packages.wolfi.dev/os/aarch64/ca-certificates-bundle-20261020-r1.apk",
-        "version": "20261020-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/ca-certificates-bundle-20261118-r0.apk",
+        "version": "20261118-r0",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-17526",
-          "checksum": "sha1-hm7OLFBVsM1J2wx9EEwekebZs2A="
+          "range": "bytes=0-21304",
+          "checksum": "sha1-Ck5zIcB9TB4TLDRMUYW1vUXaeCY="
         },
         "data": {
-          "range": "bytes=17527-125357",
-          "checksum": "sha256-k+JTFszFZNxDjI9RxIXYnpijhRvuAM5KzhgampYWkdg="
+          "range": "bytes=21305-122275",
+          "checksum": "sha256-eqrjR4NDRWg1YMUSitXBnyJD9dM1IcTPPTo6UsHZ+q0="
         },
-        "checksum": "Q1hm7OLFBVsM1J2wx9EEwekebZs2A="
+        "checksum": "Q1Ck5zIcB9TB4TLDRMUYW1vUXaeCY="
       },
       {
         "name": "glibc-2.44-locale-posix",
@@ -974,25 +974,6 @@
         "checksum": "Q1k5kUlKIz/MKmYnCp8H5Z+XHkXto="
       },
       {
-        "name": "xz",
-        "url": "https://packages.wolfi.dev/os/aarch64/xz-5.8.4-r2.apk",
-        "version": "5.8.4-r2",
-        "architecture": "aarch64",
-        "signature": {
-          "range": "",
-          "checksum": ""
-        },
-        "control": {
-          "range": "bytes=0-19056",
-          "checksum": "sha1-xqPlCF1pfdNLB4DdYxsoNyLOxSg="
-        },
-        "data": {
-          "range": "bytes=19057-404391",
-          "checksum": "sha256-nTYGLMepjkzfBEMFCDtRkxR7aTwFsCrKsaDjD4sx9Kg="
-        },
-        "checksum": "Q1xqPlCF1pfdNLB4DdYxsoNyLOxSg="
-      },
-      {
         "name": "openssl-4.0-libssl",
         "url": "https://packages.wolfi.dev/os/aarch64/openssl-4.0-libssl-4.0.4-r0.apk",
         "version": "4.0.4-r0",
@@ -1029,6 +1010,25 @@
           "checksum": "sha256-0sfnMs0skKN/H04scOex/o/Ewvh5P8rRPqsw99Yq8hc="
         },
         "checksum": "Q1eMwqqXB4LgfutIQI1LQ1ylrCH98="
+      },
+      {
+        "name": "xz",
+        "url": "https://packages.wolfi.dev/os/aarch64/xz-5.8.5-r0.apk",
+        "version": "5.8.5-r0",
+        "architecture": "aarch64",
+        "signature": {
+          "range": "",
+          "checksum": ""
+        },
+        "control": {
+          "range": "bytes=0-22088",
+          "checksum": "sha1-CM5dsrDC+CINR1n4gtrkNpPqA2w="
+        },
+        "data": {
+          "range": "bytes=22089-417774",
+          "checksum": "sha256-s8vBj+PeiC7X4qNUidmeGn3fXCViDo6Zl5jZXb60+9M="
+        },
+        "checksum": "Q1CM5dsrDC+CINR1n4gtrkNpPqA2w="
       },
       {
         "name": "sqlite-libs",
@@ -1169,15 +1169,15 @@
         "version": "0.1.0-r0",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-647",
-          "checksum": "sha1-2UvMJTnX3WwaldX1DJZrwP/4dMM="
+          "range": "bytes=0-646",
+          "checksum": "sha1-JGvSHfEtjm5frtV3N52hE+p9wJk="
         },
         "control": {
-          "range": "bytes=648-2414",
+          "range": "bytes=647-2413",
           "checksum": "sha1-cR5UI6ruQsZelxXmIdnCcGmqWWo="
         },
         "data": {
-          "range": "bytes=2415-2767821",
+          "range": "bytes=2414-2767820",
           "checksum": "sha256-NdH9neYOluP1FtU9PiCMl6kj0yv2pC5Yq2bh02tVOWc="
         },
         "checksum": "Q1cR5UI6ruQsZelxXmIdnCcGmqWWo="
@@ -1188,15 +1188,15 @@
         "version": "0.1.0-r1",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-rPJv0io5IeuEHN+G4kbZGgTH3fg="
+          "range": "bytes=0-649",
+          "checksum": "sha1-VZ2CVm+5IC78WHFNlbpxsvXcoek="
         },
         "control": {
-          "range": "bytes=647-1746",
+          "range": "bytes=650-1749",
           "checksum": "sha1-HmPDJzrmP3klDychdU3fy33CIY8="
         },
         "data": {
-          "range": "bytes=1747-6352",
+          "range": "bytes=1750-6355",
           "checksum": "sha256-+EZnO3jdb2XdzLR6s6EhRhXYbKIs5WiVKuN2ROOqGHk="
         },
         "checksum": "Q1HmPDJzrmP3klDychdU3fy33CIY8="
