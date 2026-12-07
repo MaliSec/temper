@@ -314,18 +314,18 @@
         "version": "0.1.0-r0",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-644",
-          "checksum": "sha1-3f2Buon1fdwduO/Lkci3uISosjE="
+          "range": "bytes=0-646",
+          "checksum": "sha1-ZudZYKbqHtlVjF+LDugOgJv+h/I="
         },
         "control": {
-          "range": "bytes=645-2402",
-          "checksum": "sha1-DEXQccTM6LJBTm8iJ9lTP0suCkM="
+          "range": "bytes=647-2404",
+          "checksum": "sha1-cmiJN8S9aW4UFcFnegQQbI1Oh3s="
         },
         "data": {
-          "range": "bytes=2403-3021734",
+          "range": "bytes=2405-3021736",
           "checksum": "sha256-rscOOocnIizc5YakZN7ucfQkbG248PycFSwKZB9gn9k="
         },
-        "checksum": "Q1DEXQccTM6LJBTm8iJ9lTP0suCkM="
+        "checksum": "Q1cmiJN8S9aW4UFcFnegQQbI1Oh3s="
       },
       {
         "name": "wolfi-baselayout",
@@ -599,18 +599,18 @@
         "version": "0.1.0-r0",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-645",
-          "checksum": "sha1-00uVoBbq7yDbdqTfzsLuOn44p4s="
+          "range": "bytes=0-648",
+          "checksum": "sha1-JPMw9VeQxdiJmDEm0MEKd600JiY="
         },
         "control": {
-          "range": "bytes=646-2413",
-          "checksum": "sha1-yjPUn3Ew3sXQta6HQ2t2qKXzZZE="
+          "range": "bytes=649-2415",
+          "checksum": "sha1-cR5UI6ruQsZelxXmIdnCcGmqWWo="
         },
         "data": {
-          "range": "bytes=2414-2767820",
+          "range": "bytes=2416-2767822",
           "checksum": "sha256-NdH9neYOluP1FtU9PiCMl6kj0yv2pC5Yq2bh02tVOWc="
         },
-        "checksum": "Q1yjPUn3Ew3sXQta6HQ2t2qKXzZZE="
+        "checksum": "Q1cR5UI6ruQsZelxXmIdnCcGmqWWo="
       }
     ]
   }
