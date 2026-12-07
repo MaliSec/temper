@@ -1,0 +1,37 @@
+# base-openssl: base-glibc with OpenSSL, for dynamically linked C and C++
+# programs that use the system's OpenSSL. See README.md.
+contents:
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+  repositories:
+    - https://packages.wolfi.dev/os
+  packages:
+    - wolfi-baselayout
+    - glibc
+    # OpenSSL 3 (libssl.so.3) and OpenSSL 4 (libssl.so.4). Wolfi's OpenSSL 3
+    # packages depend on OpenSSL 4's, so both are always present.
+    - openssl-3.6-libssl
+    - openssl-3.6-libcrypto
+    - openssl-4.0-libssl
+    - openssl-4.0-libcrypto
+
+entrypoint: {}
+
+accounts:
+  groups:
+    - groupname: nonroot
+      gid: 65532
+  users:
+    - username: nonroot
+      uid: 65532
+      gid: 65532
+  run-as: 65532
+
+environment:
+  PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  SSL_CERT_DIR: /etc/ssl/certs
+
+archs:
+  - x86_64
+  - aarch64

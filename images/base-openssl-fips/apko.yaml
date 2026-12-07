@@ -1,0 +1,47 @@
+# base-openssl-fips: the base-openssl image with the gofips OpenSSL
+# provider. Crypto through OpenSSL's provider interface, in OpenSSL 3 and
+# OpenSSL 4 alike, runs in the Go Cryptographic Module (CMVP #5247); the
+# default and legacy OpenSSL providers are not loaded. See README.md.
+#
+# Keep the base package set, accounts and environment identical to
+# images/base-openssl/apko.yaml (make test checks this)
+contents:
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+    - melange.rsa.pub
+  repositories:
+    - https://packages.wolfi.dev/os
+    - '@local packages'
+  packages:
+    - wolfi-baselayout
+    - glibc
+    # OpenSSL 3 (libssl.so.3) and OpenSSL 4 (libssl.so.4). Wolfi's OpenSSL 3
+    # packages depend on OpenSSL 4's, so both are always present.
+    - openssl-3.6-libssl
+    - openssl-3.6-libcrypto
+    - openssl-4.0-libssl
+    - openssl-4.0-libcrypto
+    - temper-gofips@local
+
+entrypoint: {}
+
+accounts:
+  groups:
+    - groupname: nonroot
+      gid: 65532
+  users:
+    - username: nonroot
+      uid: 65532
+      gid: 65532
+  run-as: 65532
+
+environment:
+  PATH: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+  SSL_CERT_DIR: /etc/ssl/certs
+  OPENSSL_CONF: /etc/ssl/openssl-gofips.cnf
+  GODEBUG: fips140=on
+
+archs:
+  - x86_64
+  - aarch64
