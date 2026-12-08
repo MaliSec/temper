@@ -36,10 +36,12 @@ For production, pin by digest and verify the image first
 |---|---|---|
 | `static` | Runtime | Single-binary programs with no C library, such as Go and Rust |
 | `base-glibc` | Runtime | Programs that need the standard C library |
+| `base-openssl` | Runtime | `base-glibc` with OpenSSL 3 and 4, for programs that use the system's OpenSSL |
 | `node` | Runtime | Node.js applications (Node.js 26; Node.js 24 as `node:24`) |
 | `python` | Runtime | Python applications (Python 3.14; Python 3.13 as `python:3.13`) |
 | `node-fips` | Runtime, FIPS | `node` with OpenSSL's cryptography served by the gofips provider over the Go Cryptographic Module (CMVP #5247) |
 | `python-fips` | Runtime, FIPS | `python` with OpenSSL's cryptography served by the gofips provider over the Go Cryptographic Module (CMVP #5247) |
+| `base-openssl-fips` | Runtime, FIPS | `base-openssl` with OpenSSL's cryptography served by the gofips provider over the Go Cryptographic Module (CMVP #5247) |
 | `git` | Runtime helper | Cloning repositories: git, the OpenSSH client and CA certificates |
 | `base-glibc-dev` | Build | Compilers and headers for build stages |
 | `go-builder` | Build | Go toolchain for build stages |

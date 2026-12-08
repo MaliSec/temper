@@ -166,8 +166,9 @@ jobs:
       - name: Smoke -fips images (every line)
         run: |
           set -euo pipefail
-          # base-glibc-dev builds the dual OpenSSL check that runs in each node-fips image.
-          for tar in dist/node-fips*.tar dist/python-fips*.tar dist/base-glibc-dev.tar; do docker load < "$tar"; done
+          # base-glibc-dev builds the dual OpenSSL check that runs in each
+          # node-fips image and in base-openssl-fips.
+          for tar in dist/node-fips*.tar dist/python-fips*.tar dist/base-openssl-fips.tar dist/base-glibc-dev.tar; do docker load < "$tar"; done
           tests/smoke-fips.sh ${{ matrix.docker_arch }}
 
       - name: Smoke rust-builder
