@@ -9,7 +9,7 @@
       {
         "name": "melange.rsa.pub",
         "url": "melange.rsa.pub",
-        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA2yZOjl7CZFJrJggdHMBC\n14xlSi/0jfWh96kYyIuhIr9Tjmbc+DL1GXVEF6KNPeh5zq6mvBDMc/sijyHySTZM\nPkDKQNaRj3CumojpDuo2eM6QHpjtLNDzx2YqfnkTAHQk0chiH9tCEKp/dtHXeFnG\noJXGH0cs6uNkKSl3QlRBst5eUc7QaGSIbkRLhv6CDvrmHknbLuK8KRicwtTLh9eJ\nsaTOOIvNDc/HFim/GAeMkliR9uC3lZYSUYsgZ7+yIAyDzMvBKXFTKU3igqBDiIay\nIQhQOLQtjgrrccgf0x2IyP5AzxuDNP+ehC/QQXWY9FP2rIm14GnVbvcffe0LiiYe\n0xa63iLjH5ZU1WMzQGV16M45snZ/f1EKhig9Z00Hna+IwnmgaTFNuDApGdaIBgp/\ncgHLefXOVJYYwGuYfGuCFzp9jZ+DkWiig2qK33kbCTZTPUuf6Dp6LZXmFC5t42uR\nSUJdwm8CKKSttR6vY4BQi0+F2w98LJaDw/QUJ8s+ekRfwodFoOCxVisZKLRUqqCE\nB8kSUrLRyFzvS0UXG83mZzNSggdXfGN+5nxOrnmhNu1Jee+v19OllklUYrJpPef3\n1gluGaqXvtLUvJB/BJyDZfHhhrpQzAxqbeUylRtdf2Oy5quchwKXQYthHH5Ibqy/\nTh7w40Legh95C3KPd+1BLvsCAwEAAQ==\n-----END PUBLIC KEY-----\n"
+        "content": "-----BEGIN PUBLIC KEY-----\nMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAvZChu81mRhUoMSuCPGbN\nOxl0JWAs3Fg+qi19IvXXkuQQNY7Iu3krmesYImTu/3v6cxsG1fimHVuAfvWVwttz\nyF6U5s34UPVntowxdBzwc+ihBrkJF6LiTZU1eMDovYJO4Dd9LRhuxXj8fR7SsqW2\nyXVcam9aLItjRLRwJJ1DXaQRBqopbCOaWyFmkVilhyy8xBFm5PdASgQswTBdlFqD\ngOj/UDPKn/OrZd6IQtoAeykQwITKDRC0DeXMVyZGSW2Tc8VjtK3hSwqCTjnA14lu\nn2jW/SjsfvnpyUOZgE9hWXA2BJu3YuI5N84lUJ1buWoL3kPWSpUs0jOH5kPg/VEL\nvdC5V2wOn4jpRW3hg/vG8Hbp8HtO1uWO87iVoyFLKXX6OZlchSMUABQPHZjHNxzv\nyS7qD29I/vM4h/JgkHsd9/BfrTTsLd3arVYRvOAhgiFUTp8hb/Zh/Ow8YI/LAvhW\nAI18ByfoaZZGJ136ik4TdPRM68dlDlfXySkiYgkn88n4LriAKgE9n3OFomm+N4iT\nDkHmWz2vnKtZ+BbkNUzJmIiOX/yJKmHbM7emsginHihzNoSRu0xMvcC6oJavIbwQ\nPhdLYLr80U1DiBc3d2HPvYMKV8tK9zCIKjy/eWPhnvZ4jvvHmJpBn7JGZe/n7FPC\nmKQWqLhlqpBdhRqXRN3lDYUCAwEAAQ==\n-----END PUBLIC KEY-----\n"
       },
       {
         "name": "packages.wolfi.dev/os/wolfi-signing.rsa.pub",
@@ -462,22 +462,22 @@
       },
       {
         "name": "sqlite-libs",
-        "url": "https://packages.wolfi.dev/os/x86_64/sqlite-libs-3.54.1-r1.apk",
-        "version": "3.54.1-r1",
+        "url": "https://packages.wolfi.dev/os/x86_64/sqlite-libs-3.55.0-r0.apk",
+        "version": "3.55.0-r0",
         "architecture": "x86_64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-7097",
-          "checksum": "sha1-ZXhs/q6hCO4kvF/4EYuXG7sF/1k="
+          "range": "bytes=0-8202",
+          "checksum": "sha1-+6G6OV3yVffVgMzfnQzNXGZcpKU="
         },
         "data": {
-          "range": "bytes=7098-990554",
-          "checksum": "sha256-QuoXaxRuwjQ6QTnZDhneItAxU2+cFwpDS6jZQt9A1Fs="
+          "range": "bytes=8203-1012994",
+          "checksum": "sha256-s92lka1kJ3CY0sW/GbxaRKcyBhHNm+wYqsCH2aAGetU="
         },
-        "checksum": "Q1ZXhs/q6hCO4kvF/4EYuXG7sF/1k="
+        "checksum": "Q1+6G6OV3yVffVgMzfnQzNXGZcpKU="
       },
       {
         "name": "zlib",
@@ -618,15 +618,15 @@
         "version": "0.1.0-r0",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-SJK/yM4eMcd+JeozSVcGZMBeT40="
+          "range": "bytes=0-645",
+          "checksum": "sha1-KuopzlFFA0naM1JQaj+KlEtaWrI="
         },
         "control": {
-          "range": "bytes=647-2404",
+          "range": "bytes=646-2403",
           "checksum": "sha1-cmiJN8S9aW4UFcFnegQQbI1Oh3s="
         },
         "data": {
-          "range": "bytes=2405-3021736",
+          "range": "bytes=2404-3021735",
           "checksum": "sha256-rscOOocnIizc5YakZN7ucfQkbG248PycFSwKZB9gn9k="
         },
         "checksum": "Q1cmiJN8S9aW4UFcFnegQQbI1Oh3s="
@@ -637,15 +637,15 @@
         "version": "0.1.0-r0",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-645",
-          "checksum": "sha1-VafMd5lnSE8QYQjE2mxQin8Phv0="
+          "range": "bytes=0-646",
+          "checksum": "sha1-bmdm1rpu//0vz8nQk6FqeEq6tyM="
         },
         "control": {
-          "range": "bytes=646-1732",
+          "range": "bytes=647-1733",
           "checksum": "sha1-sTjWhbMugzYZyYhRHWk5c14QcQE="
         },
         "data": {
-          "range": "bytes=1733-5518",
+          "range": "bytes=1734-5519",
           "checksum": "sha256-oAthT3reIZ2dmCjIlRBjqYnQM1XmjgNu7XJTLkrGSaM="
         },
         "checksum": "Q1sTjWhbMugzYZyYhRHWk5c14QcQE="
@@ -1089,22 +1089,22 @@
       },
       {
         "name": "sqlite-libs",
-        "url": "https://packages.wolfi.dev/os/aarch64/sqlite-libs-3.54.1-r1.apk",
-        "version": "3.54.1-r1",
+        "url": "https://packages.wolfi.dev/os/aarch64/sqlite-libs-3.55.0-r0.apk",
+        "version": "3.55.0-r0",
         "architecture": "aarch64",
         "signature": {
           "range": "",
           "checksum": ""
         },
         "control": {
-          "range": "bytes=0-7143",
-          "checksum": "sha1-m7HknZXDi6f4Py9vcKMUcddElB4="
+          "range": "bytes=0-8243",
+          "checksum": "sha1-VFBGO2sRpPE20nUw0x1agBW2l7I="
         },
         "data": {
-          "range": "bytes=7144-945668",
-          "checksum": "sha256-dVMrrgQ1MXQzKTqx/IJpGiOYpvUwPvod3w0UrMYDNhs="
+          "range": "bytes=8244-969311",
+          "checksum": "sha256-IkZOXZdbYYZdrVjXxZcK222hY4XPzI7yqKRHy0G2Qzs="
         },
-        "checksum": "Q1m7HknZXDi6f4Py9vcKMUcddElB4="
+        "checksum": "Q1VFBGO2sRpPE20nUw0x1agBW2l7I="
       },
       {
         "name": "zlib",
@@ -1245,15 +1245,15 @@
         "version": "0.1.0-r0",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-x2Vpj1Gp3j3XzQerpkUmHyXWNDY="
+          "range": "bytes=0-648",
+          "checksum": "sha1-/6KRJwsIQeJMOA/Fky1yoe+u2M0="
         },
         "control": {
-          "range": "bytes=647-2413",
+          "range": "bytes=649-2415",
           "checksum": "sha1-cR5UI6ruQsZelxXmIdnCcGmqWWo="
         },
         "data": {
-          "range": "bytes=2414-2767820",
+          "range": "bytes=2416-2767822",
           "checksum": "sha256-NdH9neYOluP1FtU9PiCMl6kj0yv2pC5Yq2bh02tVOWc="
         },
         "checksum": "Q1cR5UI6ruQsZelxXmIdnCcGmqWWo="
@@ -1265,7 +1265,7 @@
         "architecture": "aarch64",
         "signature": {
           "range": "bytes=0-643",
-          "checksum": "sha1-VxjUX6Q36FIQYNCnQuO7pAnbbeU="
+          "checksum": "sha1-BI3l+rgIsrMjd5WiCatmvrhfQwg="
         },
         "control": {
           "range": "bytes=644-1732",
