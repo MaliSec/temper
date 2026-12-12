@@ -13,6 +13,8 @@ contents:
     - melange.rsa.pub
   repositories:
     - https://packages.wolfi.dev/os
+  # Used to build the image, not written to /etc/apk/repositories.
+  build_repositories:
     - '@local packages'
   packages:
     - wolfi-baselayout
