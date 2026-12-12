@@ -208,6 +208,8 @@ def main():
             fail(f"rules.yaml: {k}: unknown status {d['status']}")
         if d["reason"] not in decisions["reasons"]:
             fail(f"rules.yaml: {k}: unknown reason {d['reason']}")
+        if d["status"] == "check" and not d.get("check"):
+            fail(f"rules.yaml: {k}: status check names no check")
         if d.get("check") and d["check"] not in decisions["checks"]:
             fail(f"rules.yaml: {k}: check {d['check']} is not listed under checks")
     bench, srg = srg_rules(srg_zip)

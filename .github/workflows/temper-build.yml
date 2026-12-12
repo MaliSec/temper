@@ -161,7 +161,8 @@ jobs:
           name: stig-results-${{ matrix.arch }}
           path: |
             dist/stig/*.xml
-            dist/stig/*.html
+            dist/stig/*/*.xml
+            dist/stig/*/*.html
           if-no-files-found: ignore
           retention-days: 7
 

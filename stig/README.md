@@ -40,10 +40,13 @@ and `deployer` ones are `notchecked`, with the reason.
 It builds the scanner image (`scanner/`, OpenSCAP and Python from Wolfi,
 locked like the images), downloads the SRG and checks its SHA-256, builds
 the datastream, and scans each tar. The scanner unpacks the image's layers
-into a scratch directory and evaluates the profile there; the image's user
-and environment, which OpenSCAP cannot read from an image, are written to
-`/.temper-scan/` in that copy. Results and an HTML report per image and
-platform go to `dist/stig/`. CI runs it on every build.
+into a scratch directory, as a container runtime would, and evaluates the
+profile there. It writes three records to `/.temper-scan/` in that copy, for
+what OpenSCAP cannot read itself: the image's user, its environment, and the
+files that hold a PEM private key (OpenSCAP's content probe errors on binary
+files). An image that has `/.temper-scan` of its own is refused. Results and
+an HTML report go to `dist/stig/<image>/<platform>.{xml,html}`. CI runs it on
+every build.
 
 A failed requirement fails the check, except where the check does not apply
 to the image's tier: `fips-provider` outside the `-fips` images,

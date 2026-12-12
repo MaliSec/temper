@@ -13,11 +13,10 @@
     <definition class="compliance" id="oval:io.github.malisec.temper:def:3" version="1">
       <metadata>
         <title>no-shell</title>
-        <description>No shell (the names scripts/check-policy.sh refuses outside the shell tier) and no logon program.</description>
+        <description>No shell: the names scripts/check-policy.sh refuses outside the shell tier.</description>
       </metadata>
-      <criteria operator="AND">
+      <criteria>
         <criterion test_ref="oval:io.github.malisec.temper:tst:301" comment="no sh, ash, bash, dash, zsh or busybox"/>
-        <criterion test_ref="oval:io.github.malisec.temper:tst:302" comment="no login, su, sudo, getty or password-changing program"/>
       </criteria>
     </definition>
   </definitions>
@@ -25,21 +24,14 @@
     <unix:file_test id="oval:io.github.malisec.temper:tst:301" version="1" check="all" check_existence="none_exist" comment="no shell">
       <unix:object object_ref="oval:io.github.malisec.temper:obj:301"/>
     </unix:file_test>
-    <unix:file_test id="oval:io.github.malisec.temper:tst:302" version="1" check="all" check_existence="none_exist" comment="no logon program">
-      <unix:object object_ref="oval:io.github.malisec.temper:obj:302"/>
-    </unix:file_test>
   </tests>
   <objects>
     <unix:file_object id="oval:io.github.malisec.temper:obj:301" version="1">
       <unix:path var_ref="oval:io.github.malisec.temper:var:301" var_check="at least one"/>
       <unix:filename operation="pattern match">^(sh|ash|bash|dash|zsh|busybox)$</unix:filename>
     </unix:file_object>
-    <unix:file_object id="oval:io.github.malisec.temper:obj:302" version="1">
-      <unix:path var_ref="oval:io.github.malisec.temper:var:301" var_check="at least one"/>
-      <unix:filename operation="pattern match">^(login|su|sudo|doas|runuser|newgrp|getty|agetty|mingetty|passwd|chsh|chfn|chpasswd)$</unix:filename>
-    </unix:file_object>
   </objects>
   <variables>
-    <constant_variable id="oval:io.github.malisec.temper:var:301" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value></constant_variable>
+    <constant_variable id="oval:io.github.malisec.temper:var:301" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value><value>/usr/local/bin</value><value>/usr/local/sbin</value></constant_variable>
   </variables>
 </oval_definitions>

@@ -50,6 +50,6 @@
     </ind:textfilecontent54_object>
   </objects>
   <variables>
-    <constant_variable id="oval:io.github.malisec.temper:var:401" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value></constant_variable>
+    <constant_variable id="oval:io.github.malisec.temper:var:401" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value><value>/usr/local/bin</value><value>/usr/local/sbin</value></constant_variable>
   </variables>
 </oval_definitions>

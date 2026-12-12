@@ -13,24 +13,30 @@
     <definition class="compliance" id="oval:io.github.malisec.temper:def:9" version="1">
       <metadata>
         <title>no-private-keys</title>
-        <description>No key or PEM file anywhere in the image holds a private key.</description>
+        <description>No file in the image holds a PEM private key. The scanner searches every regular file for a complete PEM private key (OpenSCAP's content probe errors on binary files) and lists the matches in /.temper-scan/private-keys; the list must be empty.</description>
       </metadata>
-      <criteria>
-        <criterion test_ref="oval:io.github.malisec.temper:tst:901" comment="no private key in a .key, .pem or id_* file"/>
+      <criteria operator="AND">
+        <criterion test_ref="oval:io.github.malisec.temper:tst:901" comment="the scanner recorded its search"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:902" comment="no file holds a private key"/>
       </criteria>
     </definition>
   </definitions>
   <tests>
-    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:901" version="1" check="all" check_existence="none_exist" comment="no private key">
-      <ind:object object_ref="oval:io.github.malisec.temper:obj:901"/>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:901" version="1" check="all" check_existence="only_one_exists" comment="search record">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:901"/>
+    </unix:file_test>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:902" version="1" check="all" check_existence="none_exist" comment="no private key">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:902"/>
     </ind:textfilecontent54_test>
   </tests>
   <objects>
-    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:901" version="1">
-      <ind:behaviors max_depth="-1" recurse="directories" recurse_direction="down" recurse_file_system="all"/>
-      <ind:path>/</ind:path>
-      <ind:filename operation="pattern match">(\.(key|pem)|^id_(rsa|dsa|ecdsa|ed25519))$</ind:filename>
-      <ind:pattern operation="pattern match">-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----</ind:pattern>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:901" version="1">
+      <unix:path>/.temper-scan</unix:path>
+      <unix:filename>private-keys</unix:filename>
+    </unix:file_object>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:902" version="1">
+      <ind:filepath>/.temper-scan/private-keys</ind:filepath>
+      <ind:pattern operation="pattern match">^.+$</ind:pattern>
       <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
     </ind:textfilecontent54_object>
   </objects>

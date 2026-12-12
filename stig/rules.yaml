@@ -69,12 +69,13 @@ reasons:
     Containers do not manage peripherals, wireless interfaces or other
     hardware; the host does.
   no-login: >-
-    The image has no interactive logon: no account has a password and
-    there is no PAM. Outside the shell tier there is no shell and no
-    logon program (login, su, sudo, getty); the shell tier's busybox
-    includes login and su, which cannot log a user on without a password
-    or setuid. Accounts are fixed when the image is built; a running
-    container cannot create, change or remove them.
+    The image has no interactive logon: no account has a password, there
+    is no PAM, and no image has a logon program of its own (login, su,
+    sudo, getty). Outside the shell tier there is no shell; the shell
+    tier's busybox provides login and su as links to busybox, which
+    cannot log a user on without a password or setuid. Accounts are
+    fixed when the image is built; a running container cannot create,
+    change or remove them.
   no-package-manager: >-
     Images ship no package manager and name only HTTPS package
     repositories. Software changes only by deploying a new image.
@@ -115,15 +116,18 @@ checks:
     OPENSSL_CONF and GODEBUG select it.
   no-login-accounts: >-
     No account has a password hash or an empty password; no PAM.
+  no-logon-programs: >-
+    No login, su, sudo, getty or password-changing program as a file of
+    its own, in any image.
   no-package-manager: >-
     No package manager; every line of /etc/apk/repositories is HTTPS.
   no-private-keys: >-
-    No private key files in the image.
+    No file in the image holds a PEM private key (the scanner searches
+    every regular file).
   no-remote-access: >-
     No remote access or maintenance service is installed.
   no-shell: >-
-    No shell outside the shell tier (the names check-policy.sh refuses)
-    and no logon program (login, su, sudo, getty, passwd).
+    No shell outside the shell tier: the names check-policy.sh refuses.
   nonroot-no-setuid: >-
     The image runs as its expected nonroot uid; no setuid or setgid
     files.
@@ -136,21 +140,21 @@ rules:
   # The operating system must audit all account creations.
   SRG-OS-000004-GPOS-00004: {rule: SV-203593r958368_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
   # The operating system must enforce the limit of three consecutive invalid...
-  SRG-OS-000021-GPOS-00005: {rule: SV-203594r958388_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000021-GPOS-00005: {rule: SV-203594r958388_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must display the Standard Mandatory DoW Notice and ...
-  SRG-OS-000023-GPOS-00006: {rule: SV-203595r1268215_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000023-GPOS-00006: {rule: SV-203595r1268215_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must display the Standard Mandatory DoW Notice and ...
-  SRG-OS-000024-GPOS-00007: {rule: SV-203596r1268218_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000024-GPOS-00007: {rule: SV-203596r1268218_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must limit the number of concurrent sessions to ten...
   SRG-OS-000027-GPOS-00008: {rule: SV-203597r958398_rule, severity: low, status: not_applicable, reason: no-login, check: no-login-accounts}
   # The operating system must retain a users session lock until that user re...
-  SRG-OS-000028-GPOS-00009: {rule: SV-203598r958400_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000028-GPOS-00009: {rule: SV-203598r958400_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must initiate a session lock after a 15-minute peri...
-  SRG-OS-000029-GPOS-00010: {rule: SV-203599r958402_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000029-GPOS-00010: {rule: SV-203599r958402_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must provide the capability for users to directly i...
-  SRG-OS-000030-GPOS-00011: {rule: SV-203600r982194_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000030-GPOS-00011: {rule: SV-203600r982194_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must conceal, via the session lock, information pre...
-  SRG-OS-000031-GPOS-00012: {rule: SV-203601r958404_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000031-GPOS-00012: {rule: SV-203601r958404_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must monitor remote access methods.
   SRG-OS-000032-GPOS-00013: {rule: SV-203602r1268219_rule, severity: medium, status: not_applicable, reason: no-remote-access, check: no-remote-access}
   # The operating system must implement DoW-approved encryption to protect t...
@@ -270,7 +274,7 @@ rules:
   # The operating system must reveal error messages only to authorized users...
   SRG-OS-000206-GPOS-00084: {rule: SV-203664r958566_rule, severity: medium, status: deployer, reason: application-errors}
   # Any publicly accessible connection to the operating system must display ...
-  SRG-OS-000228-GPOS-00088: {rule: SV-203665r1268236_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000228-GPOS-00088: {rule: SV-203665r1268236_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must audit all account modifications.
   SRG-OS-000239-GPOS-00089: {rule: SV-203666r991551_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
   # The operating system must audit all account disabling actions.
@@ -306,11 +310,11 @@ rules:
   # The operating system must use cryptographic mechanisms to protect the in...
   SRG-OS-000278-GPOS-00108: {rule: SV-203682r991567_rule, severity: high, status: deployer, reason: host-audit}
   # The operating system must automatically terminate a user session after i...
-  SRG-OS-000279-GPOS-00109: {rule: SV-203683r958636_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000279-GPOS-00109: {rule: SV-203683r958636_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must provide a logoff capability for user-initiated...
-  SRG-OS-000280-GPOS-00110: {rule: SV-203684r958638_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000280-GPOS-00110: {rule: SV-203684r958638_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must display an explicit logoff message to users in...
-  SRG-OS-000281-GPOS-00111: {rule: SV-203685r958640_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000281-GPOS-00111: {rule: SV-203685r958640_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must control remote access methods.
   SRG-OS-000297-GPOS-00115: {rule: SV-203686r1268238_rule, severity: medium, status: not_applicable, reason: no-remote-access, check: no-remote-access}
   # The operating system must provide the capability to immediately disconne...
@@ -466,7 +470,7 @@ rules:
   # The operating system must generate audit records when successful/unsucce...
   SRG-OS-000468-GPOS-00212: {rule: SV-203766r991577_rule, severity: medium, status: deployer, reason: host-audit}
   # The operating system must generate audit records when successful/unsucce...
-  SRG-OS-000470-GPOS-00214: {rule: SV-203767r991578_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000470-GPOS-00214: {rule: SV-203767r991578_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must generate audit records for privileged activiti...
   SRG-OS-000471-GPOS-00215: {rule: SV-203768r991579_rule, severity: medium, status: deployer, reason: host-audit}
   # The audit system must be configured to audit the loading and unloading o...
@@ -490,13 +494,13 @@ rules:
   # The operating system must prevent the use of dictionary words for passwo...
   SRG-OS-000480-GPOS-00225: {rule: SV-203778r991587_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
   # The operating system must enforce a delay of at least 4 seconds between ...
-  SRG-OS-000480-GPOS-00226: {rule: SV-203779r991588_rule, severity: medium, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000480-GPOS-00226: {rule: SV-203779r991588_rule, severity: medium, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must be configured in accordance with the security ...
   SRG-OS-000480-GPOS-00227: {rule: SV-203780r1268251_rule, severity: medium, status: pipeline, reason: immutable-image}
   # The operating system must define default permissions for all authenticat...
   SRG-OS-000480-GPOS-00228: {rule: SV-203781r991590_rule, severity: medium, status: check, reason: file-permissions, check: file-permissions}
   # The operating system must not allow an unattended or automatic logon to ...
-  SRG-OS-000480-GPOS-00229: {rule: SV-203782r991591_rule, severity: high, status: not_applicable, reason: no-login, check: no-login-accounts}
+  SRG-OS-000480-GPOS-00229: {rule: SV-203782r991591_rule, severity: high, status: not_applicable, reason: no-login, check: no-logon-programs}
   # The operating system must limit the ability of non-privileged users to g...
   SRG-OS-000480-GPOS-00230: {rule: SV-203783r991592_rule, severity: medium, status: check, reason: file-permissions, check: file-permissions}
   # The operating system must enable an application firewall, if available.

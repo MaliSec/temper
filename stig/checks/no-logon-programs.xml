@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"
+    xmlns:oval="http://oval.mitre.org/XMLSchema/oval-common-5"
+    xmlns:unix="http://oval.mitre.org/XMLSchema/oval-definitions-5#unix"
+    xmlns:ind="http://oval.mitre.org/XMLSchema/oval-definitions-5#independent"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <generator>
+    <oval:product_name>Temper GPOS SRG profile</oval:product_name>
+    <oval:schema_version>5.11.2</oval:schema_version>
+    <oval:timestamp>2026-12-12T00:00:00</oval:timestamp>
+  </generator>
+  <definitions>
+    <definition class="compliance" id="oval:io.github.malisec.temper:def:10" version="1">
+      <metadata>
+        <title>no-logon-programs</title>
+        <description>No logon or password-changing program as a file of its own. The shell tier's busybox provides login, su and passwd as links to busybox, which no-shell governs.</description>
+      </metadata>
+      <criteria>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:1001" comment="no login, su, sudo, getty or password-changing program"/>
+      </criteria>
+    </definition>
+  </definitions>
+  <tests>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:1001" version="1" check="all" check_existence="none_exist" comment="no logon program">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:1001"/>
+    </unix:file_test>
+  </tests>
+  <objects>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:1001" version="1">
+      <unix:path var_ref="oval:io.github.malisec.temper:var:1001" var_check="at least one"/>
+      <unix:filename operation="pattern match">^(login|su|sudo|doas|runuser|newgrp|getty|agetty|mingetty|passwd|chsh|chfn|chpasswd)$</unix:filename>
+      <filter action="include">oval:io.github.malisec.temper:ste:1001</filter>
+    </unix:file_object>
+  </objects>
+  <states>
+    <unix:file_state id="oval:io.github.malisec.temper:ste:1001" version="1">
+      <unix:type operation="not equal">symbolic link</unix:type>
+    </unix:file_state>
+  </states>
+  <variables>
+    <constant_variable id="oval:io.github.malisec.temper:var:1001" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value><value>/usr/local/bin</value><value>/usr/local/sbin</value></constant_variable>
+  </variables>
+</oval_definitions>
