@@ -2,8 +2,8 @@
 # The release job: verifies every image as a consumer would, adds the date
 # and line tags, moves latest if this is the newest release
 # (scripts/cut-registry.sh finalize), signs the manifest, and creates the
-# GitHub release with the manifest, scans and VEX files and any further
-# assets. Run it in a job with contents: write, packages: write and
+# GitHub release with the manifest, the scans, VEX and GPOS SRG files and
+# any further assets. Run it in a job with contents: write, packages: write and
 # id-token: write, after the attest jobs.
 name: Temper release
 description: Verify, tag and record a release, and create its GitHub release.
@@ -66,12 +66,14 @@ runs:
         d="dist/registry-cut/${DATE}"
         m="$d/${PROJECT_NAME}-${DATE}.manifest.yaml"
         cosign sign-blob --yes --bundle "${m}.sigstore.json" "$m"
-        files=("$m" "${m}.sigstore.json" "$d/${PROJECT_NAME}-${DATE}.scans.json" "$d/${PROJECT_NAME}-${DATE}.vex.json")
+        files=("$m" "${m}.sigstore.json" "$d/${PROJECT_NAME}-${DATE}.scans.json" "$d/${PROJECT_NAME}-${DATE}.vex.json"
+               "$d/${PROJECT_NAME}-${DATE}.stig.tar.gz")
         while IFS= read -r f; do
           [ -z "$f" ] || { [ -f "$f" ] || { echo "release asset $f missing" >&2; exit 1; }; files+=("$f"); }
         done <<<"$ASSETS"
         notes="Images and digests are listed in the attached manifest, every scanner finding in the scans file,"
-        notes="$notes and the VEX statements in the VEX file; the manifest records both files' sha256."
+        notes="$notes the VEX statements in the VEX file, and each image's GPOS SRG results in the stig file;"
+        notes="$notes the manifest records the three files' sha256."
         [ -z "$NOTES" ] || notes="$notes $NOTES"
         gh release create "$DATE" "${files[@]}" --title "${PROJECT_TITLE} ${DATE}" \
           --notes "$notes See docs/verifying.md."

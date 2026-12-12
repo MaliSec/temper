@@ -8,8 +8,9 @@ image's user and environment to /.temper-scan/{user,env} in that copy, as
 OpenSCAP cannot read an image's config, and the files holding a PEM private
 key to /.temper-scan/private-keys, as OpenSCAP's content probe errors on
 binary files; and evaluates the profile against
-it (OSCAP_PROBE_ROOT). Writes <out>/<name>/<platform>.xml (XCCDF results)
-and .html (report), after removing that image's earlier results.
+it (OSCAP_PROBE_ROOT). Writes <out>/<name>/<platform>.xml (XCCDF results),
+.html (report) and .summary.json (result counts, allowed and real failures),
+after removing that image's earlier results.
 
 A requirement whose result is fail, error or unknown fails the scan unless
 its check is in the allowed list (scripts/check-stig.sh passes the
@@ -264,6 +265,16 @@ def main():
         excepted = collections.Counter(c for (_, c), _ in bad if c in allowed)
         real = sorted((s, c, v) for (s, c), v in bad if c not in allowed)
         summary = " ".join(f"{k}={counts[k]}" for k in sorted(counts))
+        # For the release manifest (scripts/cut-registry.sh).
+        sj = out / f"{plat}.summary.json"
+        sj.write_text(json.dumps({
+            "image": name, "platform": plat,
+            "results": dict(sorted(counts.items())),
+            "allowed": dict(sorted(excepted.items())),
+            "failures": [{"requirement": s, "check": c, "result": v} for s, c, v in real],
+        }, indent=1) + "\n")
+        if owner:
+            os.chown(sj, *owner)
         if real:
             failed = True
             print(f"STIG FAILURE: {name}/{plat}: {summary}")

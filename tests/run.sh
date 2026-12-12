@@ -305,14 +305,16 @@ re=$(signer_re)
 DT=$(date -u +%Y.%m.%d); AD="$TMP/apps-dist"; ACUT="$AD/registry-cut/$DT"; mkdir -p "$ACUT"
 jq -n --arg d "$d0" '{scan_db: "x", scan_db_trivy: "x", gate_vulns: "true", images: [{name: "app",
   repository: "r.example/malisec/temper-apps/app", digest: $d, primary: true, line: "", vulns_grype: "g",
-  vulns_trivy: "t", platforms: [{arch: "amd64", digest: $d}]}]}' > "$ACUT/images.json"
+  vulns_trivy: "t", stig: "amd64: pass=1", platforms: [{arch: "amd64", digest: $d}]}]}' > "$ACUT/images.json"
 echo '{}' > "$ACUT/temper-apps-$DT.scans.json"; echo '{}' > "$ACUT/temper-apps-$DT.vex.json"
+echo x | gzip -n > "$ACUT/temper-apps-$DT.stig.tar.gz"
 stubs; out=$(apps env -u CERT_IDENTITY_REGEXP PATH="$TMP/astub:$PATH" GITHUB_ACTIONS=true DATE="$DT" OUT_DIR="$AD" TEMPER_REV=unknown \
   "$TH/scripts/cut-registry.sh" finalize 2>&1) && rc=0 || rc=$?
 m="$ACUT/temper-apps-$DT.manifest.yaml"
 want="^https://github\\.com/MaliSec/temper-apps/\\.github/workflows/temper-apps-release-build\\.yml@refs/tags/${DT//./\\.}\$"
 if [ "$rc" = 0 ] && [ -f "$m" ] && [ "$(head -1 "$m")" = "# Temper Apps release $DT (scripts/cut-registry.sh)" ] \
    && grep -qx 'image_repository: "r.example/malisec/temper-apps"' "$m" \
+   && grep -qx "stig: \"temper-apps-$DT.stig.tar.gz\"" "$m" && grep -qx '    stig_at_cut: "amd64: pass=1"' "$m" \
    && [ "$(sed -n 's/^signer_identity_regexp: "\(.*\)"$/\1/p' "$m" | sed 's/\\\\/\\/g')" = "$want" ] \
    && [ "$(signer_re)" = "$want" ] && grep -q -- '--certificate-github-workflow-repository MaliSec/temper-apps ' "$TMP/astub/cosign.log" \
    && grep -qx "tag r.example/malisec/temper-apps/app@$d0 $DT" "$TMP/astub/crane.log" \
@@ -676,6 +678,11 @@ grep -q 'vex-check.sh" vex images' scripts/cut-registry.sh && grep -q 'vex_sha25
   && grep -q '${PROJECT_NAME}-${DATE}.vex.json' .github/actions/release/action.yml \
   && ok "the release checks the VEX statements, records the VEX file's sha256 and attaches it" \
   || fail "the release does not check, record or attach the VEX file"
+grep -q 'check-stig.sh"' scripts/cut-registry.sh && grep -q 'stig_sha256' scripts/cut-registry.sh \
+  && grep -q 'stig_at_cut' scripts/cut-registry.sh \
+  && grep -q '${PROJECT_NAME}-${DATE}.stig.tar.gz' .github/actions/release/action.yml \
+  && ok "the release runs the GPOS SRG check, records the stig file's sha256 and attaches it" \
+  || fail "the release does not run, record or attach the GPOS SRG results"
 grep -q 'negligible=$(gsev Negligible)' scripts/cut-registry.sh \
   && ok "the gate's grype counts include negligible findings" || fail "cut-registry's grype counts leave out negligible"
 
