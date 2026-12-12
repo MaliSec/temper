@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"
+    xmlns:oval="http://oval.mitre.org/XMLSchema/oval-common-5"
+    xmlns:unix="http://oval.mitre.org/XMLSchema/oval-definitions-5#unix"
+    xmlns:ind="http://oval.mitre.org/XMLSchema/oval-definitions-5#independent"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <generator>
+    <oval:product_name>Temper GPOS SRG profile</oval:product_name>
+    <oval:schema_version>5.11.2</oval:schema_version>
+    <oval:timestamp>2026-12-12T00:00:00</oval:timestamp>
+  </generator>
+  <definitions>
+    <definition class="compliance" id="oval:io.github.malisec.temper:def:2" version="1">
+      <metadata>
+        <title>no-remote-access</title>
+        <description>No remote access or maintenance service is installed.</description>
+      </metadata>
+      <criteria operator="AND">
+        <criterion test_ref="oval:io.github.malisec.temper:tst:201" comment="no remote access server program"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:202" comment="no remote access server package"/>
+      </criteria>
+    </definition>
+  </definitions>
+  <tests>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:201" version="1" check="all" check_existence="none_exist" comment="no remote access server program">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:201"/>
+    </unix:file_test>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:202" version="1" check="all" check_existence="none_exist" comment="no remote access server package">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:202"/>
+    </ind:textfilecontent54_test>
+  </tests>
+  <objects>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:201" version="1">
+      <unix:path var_ref="oval:io.github.malisec.temper:var:201" var_check="at least one"/>
+      <unix:filename operation="pattern match">^(sshd|dropbear|dropbearmulti|telnetd|in\.telnetd|rlogind|in\.rlogind|rshd|in\.rshd|rexecd|vncserver|x11vnc|Xvnc|xrdp|mosh-server|ftpd|in\.ftpd|vsftpd|tftpd|in\.tftpd)$</unix:filename>
+    </unix:file_object>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:202" version="1">
+      <ind:filepath>/usr/lib/apk/db/installed</ind:filepath>
+      <ind:pattern operation="pattern match">^P:(openssh-server|openssh-sftp-server|dropbear|busybox-extras|tigervnc|x11vnc|xrdp|vsftpd|tftp-hpa|mosh)$</ind:pattern>
+      <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
+    </ind:textfilecontent54_object>
+  </objects>
+  <variables>
+    <constant_variable id="oval:io.github.malisec.temper:var:201" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value><value>/usr/local/bin</value><value>/usr/local/sbin</value></constant_variable>
+  </variables>
+</oval_definitions>

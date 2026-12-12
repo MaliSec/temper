@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"
+    xmlns:oval="http://oval.mitre.org/XMLSchema/oval-common-5"
+    xmlns:unix="http://oval.mitre.org/XMLSchema/oval-definitions-5#unix"
+    xmlns:ind="http://oval.mitre.org/XMLSchema/oval-definitions-5#independent"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <generator>
+    <oval:product_name>Temper GPOS SRG profile</oval:product_name>
+    <oval:schema_version>5.11.2</oval:schema_version>
+    <oval:timestamp>2026-12-12T00:00:00</oval:timestamp>
+  </generator>
+  <definitions>
+    <definition class="compliance" id="oval:io.github.malisec.temper:def:6" version="1">
+      <metadata>
+        <title>file-permissions</title>
+        <description>No regular file is writable by other users, every directory writable by other users is sticky, and no file or directory under /usr or /etc is owned by a non-system account (uid 1000 or above), such as the one the image runs as.</description>
+      </metadata>
+      <criteria operator="AND">
+        <criterion test_ref="oval:io.github.malisec.temper:tst:601" comment="no world-writable regular file"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:602" comment="no world-writable directory without the sticky bit"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:603" comment="no system file owned by a non-system account"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:604" comment="no system directory owned by a non-system account"/>
+      </criteria>
+    </definition>
+  </definitions>
+  <tests>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:601" version="1" check="all" check_existence="none_exist" comment="no world-writable regular file">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:601"/>
+    </unix:file_test>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:602" version="1" check="all" check_existence="none_exist" comment="no world-writable directory without the sticky bit">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:602"/>
+    </unix:file_test>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:603" version="1" check="all" check_existence="none_exist" comment="nothing under /usr or /etc owned by uid 1000 or above">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:603"/>
+    </unix:file_test>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:604" version="1" check="all" check_existence="none_exist" comment="no directory under /usr or /etc owned by uid 1000 or above">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:604"/>
+    </unix:file_test>
+  </tests>
+  <objects>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:601" version="1">
+      <unix:behaviors max_depth="-1" recurse="directories" recurse_direction="down" recurse_file_system="all"/>
+      <unix:path>/</unix:path>
+      <unix:filename operation="pattern match">.*</unix:filename>
+      <filter action="include">oval:io.github.malisec.temper:ste:601</filter>
+    </unix:file_object>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:602" version="1">
+      <unix:behaviors max_depth="-1" recurse="directories" recurse_direction="down" recurse_file_system="all"/>
+      <unix:path>/</unix:path>
+      <unix:filename xsi:nil="true"/>
+      <filter action="include">oval:io.github.malisec.temper:ste:602</filter>
+    </unix:file_object>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:603" version="1">
+      <unix:behaviors max_depth="-1" recurse="directories" recurse_direction="down" recurse_file_system="all"/>
+      <unix:path var_ref="oval:io.github.malisec.temper:var:603" var_check="at least one"/>
+      <unix:filename operation="pattern match">.*</unix:filename>
+      <filter action="include">oval:io.github.malisec.temper:ste:603</filter>
+    </unix:file_object>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:604" version="1">
+      <unix:behaviors max_depth="-1" recurse="directories" recurse_direction="down" recurse_file_system="all"/>
+      <unix:path var_ref="oval:io.github.malisec.temper:var:603" var_check="at least one"/>
+      <unix:filename xsi:nil="true"/>
+      <filter action="include">oval:io.github.malisec.temper:ste:603</filter>
+    </unix:file_object>
+  </objects>
+  <states>
+    <unix:file_state id="oval:io.github.malisec.temper:ste:601" version="1">
+      <unix:type>regular</unix:type>
+      <unix:owrite datatype="boolean">true</unix:owrite>
+    </unix:file_state>
+    <unix:file_state id="oval:io.github.malisec.temper:ste:602" version="1">
+      <unix:type>directory</unix:type>
+      <unix:sticky datatype="boolean">false</unix:sticky>
+      <unix:owrite datatype="boolean">true</unix:owrite>
+    </unix:file_state>
+    <unix:file_state id="oval:io.github.malisec.temper:ste:603" version="1">
+      <unix:user_id datatype="int" operation="greater than or equal">1000</unix:user_id>
+    </unix:file_state>
+  </states>
+  <variables>
+    <constant_variable id="oval:io.github.malisec.temper:var:603" version="1" datatype="string" comment="system file trees"><value>/usr</value><value>/etc</value></constant_variable>
+  </variables>
+</oval_definitions>

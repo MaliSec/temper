@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"
+    xmlns:oval="http://oval.mitre.org/XMLSchema/oval-common-5"
+    xmlns:unix="http://oval.mitre.org/XMLSchema/oval-definitions-5#unix"
+    xmlns:ind="http://oval.mitre.org/XMLSchema/oval-definitions-5#independent"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <generator>
+    <oval:product_name>Temper GPOS SRG profile</oval:product_name>
+    <oval:schema_version>5.11.2</oval:schema_version>
+    <oval:timestamp>2026-12-12T00:00:00</oval:timestamp>
+  </generator>
+  <definitions>
+    <definition class="compliance" id="oval:io.github.malisec.temper:def:1" version="1">
+      <metadata>
+        <title>no-login-accounts</title>
+        <description>No account has a password or an empty password, and the image has no PAM.</description>
+      </metadata>
+      <criteria operator="AND">
+        <criterion test_ref="oval:io.github.malisec.temper:tst:101" comment="no /etc/shadow entry has a password hash or an empty password"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:102" comment="no /etc/passwd entry has a password hash or an empty password"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:104" comment="no PAM configuration"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:105" comment="no PAM library"/>
+      </criteria>
+    </definition>
+  </definitions>
+  <tests>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:101" version="1" check="all" check_existence="none_exist" comment="shadow entries are locked (* or !)">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:101"/>
+    </ind:textfilecontent54_test>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:102" version="1" check="all" check_existence="none_exist" comment="passwd entries defer to shadow (x) or are locked">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:102"/>
+    </ind:textfilecontent54_test>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:104" version="1" check="all" check_existence="none_exist" comment="no /etc/pam.d">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:104"/>
+    </unix:file_test>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:105" version="1" check="all" check_existence="none_exist" comment="no libpam">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:105"/>
+    </unix:file_test>
+  </tests>
+  <objects>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:101" version="1">
+      <ind:filepath>/etc/shadow</ind:filepath>
+      <ind:pattern operation="pattern match">^[^:]+:(?![*!])[^:]*:</ind:pattern>
+      <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
+    </ind:textfilecontent54_object>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:102" version="1">
+      <ind:filepath>/etc/passwd</ind:filepath>
+      <ind:pattern operation="pattern match">^[^:]+:(?!x:|[*!])[^:]*:</ind:pattern>
+      <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
+    </ind:textfilecontent54_object>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:104" version="1">
+      <unix:path>/etc/pam.d</unix:path>
+      <unix:filename xsi:nil="true"/>
+    </unix:file_object>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:105" version="1">
+      <unix:path>/usr/lib</unix:path>
+      <unix:filename operation="pattern match">^libpam\.so</unix:filename>
+    </unix:file_object>
+  </objects>
+</oval_definitions>

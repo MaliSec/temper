@@ -1,0 +1,20 @@
+# The GPOS SRG scanner: OpenSCAP and Python, from Wolfi. A tool image for
+# scripts/check-stig.sh, never published. It runs as root: OpenSCAP's probes
+# chroot into the unpacked image they assess.
+contents:
+  keyring:
+    - https://packages.wolfi.dev/os/wolfi-signing.rsa.pub
+  repositories:
+    - https://packages.wolfi.dev/os
+  packages:
+    - wolfi-baselayout
+    - openscap
+    - python-3.14
+    - py3.14-pyyaml
+accounts:
+  run-as: 0
+entrypoint:
+  command: /usr/bin/python3
+archs:
+  - x86_64
+  - aarch64
