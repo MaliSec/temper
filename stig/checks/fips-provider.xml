@@ -19,14 +19,14 @@
         <criterion test_ref="oval:io.github.malisec.temper:tst:801" comment="temper-gofips is installed"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:802" comment="the gofips module is present"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:803" comment="no default, legacy or fips provider in either configuration"/>
-        <criterion test_ref="oval:io.github.malisec.temper:tst:821" comment="/etc/ssl/openssl.cnf selects [openssl_init]"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:821" comment="/etc/ssl/openssl.cnf selects [openssl_init] in its default section"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:822" comment="/etc/ssl/openssl.cnf loads providers from [provider_sect]"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:823" comment="/etc/ssl/openssl.cnf takes algorithm properties from [algorithm_sect]"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:824" comment="/etc/ssl/openssl.cnf lists the gofips provider"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:825" comment="/etc/ssl/openssl.cnf loads gofips from the shipped module"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:826" comment="/etc/ssl/openssl.cnf activates gofips"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:827" comment="/etc/ssl/openssl.cnf prefers gofips"/>
-        <criterion test_ref="oval:io.github.malisec.temper:tst:828" comment="/etc/ssl/openssl-gofips.cnf selects [openssl_init]"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:828" comment="/etc/ssl/openssl-gofips.cnf selects [openssl_init] in its default section"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:829" comment="/etc/ssl/openssl-gofips.cnf loads providers from [provider_sect]"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:830" comment="/etc/ssl/openssl-gofips.cnf takes algorithm properties from [algorithm_sect]"/>
         <criterion test_ref="oval:io.github.malisec.temper:tst:831" comment="/etc/ssl/openssl-gofips.cnf lists the gofips provider"/>
@@ -48,7 +48,7 @@
     <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:803" version="1" check="all" check_existence="none_exist" comment="no other provider">
       <ind:object object_ref="oval:io.github.malisec.temper:obj:803"/>
     </ind:textfilecontent54_test>
-    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:821" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl.cnf selects [openssl_init]">
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:821" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl.cnf selects [openssl_init] in its default section">
       <ind:object object_ref="oval:io.github.malisec.temper:obj:821"/>
     </ind:textfilecontent54_test>
     <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:822" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl.cnf loads providers from [provider_sect]">
@@ -69,7 +69,7 @@
     <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:827" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl.cnf prefers gofips">
       <ind:object object_ref="oval:io.github.malisec.temper:obj:827"/>
     </ind:textfilecontent54_test>
-    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:828" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl-gofips.cnf selects [openssl_init]">
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:828" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl-gofips.cnf selects [openssl_init] in its default section">
       <ind:object object_ref="oval:io.github.malisec.temper:obj:828"/>
     </ind:textfilecontent54_test>
     <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:829" version="1" check="all" check_existence="at_least_one_exists" comment="/etc/ssl/openssl-gofips.cnf loads providers from [provider_sect]">
@@ -114,7 +114,7 @@
     </ind:textfilecontent54_object>
     <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:821" version="1">
       <ind:filepath>/etc/ssl/openssl.cnf</ind:filepath>
-      <ind:pattern operation="pattern match">^[ \t]*openssl_conf[ \t]*=[ \t]*openssl_init[ \t]*$</ind:pattern>
+      <ind:pattern operation="pattern match">\A(?:(?![ \t]*\[)[^\n]*\n)*?[ \t]*openssl_conf[ \t]*=[ \t]*openssl_init[ \t]*$</ind:pattern>
       <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
     </ind:textfilecontent54_object>
     <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:822" version="1">
@@ -149,7 +149,7 @@
     </ind:textfilecontent54_object>
     <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:828" version="1">
       <ind:filepath>/etc/ssl/openssl-gofips.cnf</ind:filepath>
-      <ind:pattern operation="pattern match">^[ \t]*openssl_conf[ \t]*=[ \t]*openssl_init[ \t]*$</ind:pattern>
+      <ind:pattern operation="pattern match">\A(?:(?![ \t]*\[)[^\n]*\n)*?[ \t]*openssl_conf[ \t]*=[ \t]*openssl_init[ \t]*$</ind:pattern>
       <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
     </ind:textfilecontent54_object>
     <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:829" version="1">

@@ -64,6 +64,11 @@ docker run --rm --network none -u "$(id -u):$(id -g)" \
   --entrypoint /usr/bin/python3 "$scanner" -I /stig/build.py \
   "/out/$(basename "$srg")" /stig/rules.yaml /stig/checks /out
 
+echo "==> self-test: the fips-provider check against known configurations"
+docker run --rm --network none -v /scan -v "$STIG:/stig:ro" -v "$RES:/out:ro" \
+  -v "$TEMPER_HOME/providers/gofips/openssl-gofips.cnf:/gofips.cnf:ro" \
+  --entrypoint /usr/bin/python3 "$scanner" -I /stig/selftest.py /out/temper-gpos-oval.xml /gofips.cnf
+
 shopt -s nullglob
 tars=("$OUT_DIR"/*.tar)
 shopt -u nullglob

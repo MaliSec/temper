@@ -48,6 +48,12 @@ files). An image that has `/.temper-scan` of its own is refused. Results and
 an HTML report go to `dist/stig/<image>/<platform>.{xml,html}`. CI runs it on
 every build.
 
+Before scanning, `selftest.py` evaluates the `fips-provider` check against
+the configuration temper-gofips ships (`providers/gofips/openssl-gofips.cnf`),
+which must pass, and against broken variants of it (`openssl_conf` outside
+the default section, gofips not activated, the default provider loaded, and
+others), each of which must fail.
+
 A failed requirement fails the check, except where the check does not apply
 to the image's tier: `fips-provider` outside the `-fips` images,
 `no-shell` in the shell tier and debug variants, and `no-package-manager`
