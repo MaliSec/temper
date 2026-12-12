@@ -200,6 +200,30 @@ with one `--vex` per file.
 Statements change what is reported, not what the release gate blocks: the
 gate runs on the scanners' own findings.
 
+## GPOS SRG results
+
+Each release also attaches `temper-<release>.stig.tar.gz`: every image
+assessed against Temper's profile of DISA's General Purpose Operating
+System SRG ([`stig/`](../stig/README.md)). It holds the SCAP datastream
+(`temper-gpos-ds.xml`) and, per image and platform, the XCCDF results, an
+HTML report and a summary, with a `SHA256SUMS` list. The manifest gives
+each image's counts (`stig_at_cut`) and records the file's sha256
+(`stig_sha256`):
+
+```sh
+gh release download <date tag> --repo MaliSec/temper \
+  --pattern 'temper-<date tag>.stig.tar.gz'
+grep -F "stig_sha256: \"$(sha256sum temper-<date tag>.stig.tar.gz | cut -d' ' -f1)\"" \
+  temper-<date tag>.manifest.yaml
+tar -xzf temper-<date tag>.stig.tar.gz
+(cd temper-<date tag>.stig && sha256sum -c SHA256SUMS)
+```
+
+The profile is Temper's self-assessment against the SRG; DISA publishes no
+STIG for container images. Each requirement's result carries Temper's
+decision and reason. The XCCDF results load into SCAP tools such as STIG
+Viewer.
+
 ## The gofips evidence bundle
 
 Each release attaches `gofips-evidence-<release>.tar.gz`: the gofips

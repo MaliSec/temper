@@ -32,7 +32,7 @@ build-all: ## Build all packages + images locally (scripts/build.sh)
 policy: ## Run the hardening policy check on dist/ tars (fail-closed)
 	./scripts/check-policy.sh
 
-scan: ## Scan locally built images as the release does: policy, then Trivy + Grype per platform (gate: no criticals or known-exploited)
+scan: ## Scan locally built images as the release does: policy, GPOS SRG, then Trivy + Grype per platform (gate: no criticals or known-exploited)
 	./scripts/cut-registry.sh scan
 
 verify: ## Verify a published image: make verify REF=registry/org/name@sha256:...

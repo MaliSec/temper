@@ -3,9 +3,9 @@
 # cut-registry.sh: publish a dated release of the project's images.
 #
 # Release workflow (keyless, SLSA Build Level 3; see temper-release-build.yml):
-#   publish   build job, no signing credentials: policy check, Trivy + Grype
-#             scan (policy §3.5, fail on any critical or known-exploited
-#             finding), push, SBOM. Writes
+#   publish   build job, no signing credentials: policy check, GPOS SRG
+#             check (stig/), Trivy + Grype scan (policy §3.5, fail on any
+#             critical or known-exploited finding), push, SBOM. Writes
 #             $CUT_DIR/images.json and the image list to $GITHUB_OUTPUT.
 #   (attest)  the workflow's attest job signs each digest and attests SLSA
 #             provenance and the SBOM; this script is not involved.
@@ -113,6 +113,11 @@ scan_images() {
   echo "==> stage 2: policy check"
   "$TEMPER_HOME/scripts/check-policy.sh"
 
+  # Results per image and platform to $TAR_DIR/stig/; any failed
+  # requirement outside the documented tier exceptions fails the cut.
+  echo "==> stage 2b: GPOS SRG check"
+  OUT_DIR="$TAR_DIR" "$TEMPER_HOME/scripts/check-stig.sh"
+
   # Both scanners write a full JSON record per image to $CUT_DIR/scan/. The
   # gate fails on criticals from either scanner and on known-exploited
   # findings.
@@ -194,13 +199,14 @@ scan_images() {
         '{arch: $arch, digest: $digest, vulns_grype: $g, vulns_trivy: $t}')")
     done < <(crane manifest "$staged" | jq -r '.manifests[] | "\(.digest) \(.platform.architecture)"')
     [ ${#plats[@]} -gt 0 ] || { echo "$name: staged index lists no platforms" >&2; exit 1; }
+    stig=$(stig_summary "$name")
     if [ "$GATE_VULNS" = "true" ] && { [ "$crit_total" != "0" ] || [ "$kev_total" != "0" ]; }; then
       echo "GATE: $name has ${crit_total} criticals (trivy + grype) and ${kev_total} known-exploited findings (grype) across its platforms — failing the cut BEFORE publish" >&2
       echo "      fix forward: repin the affected packages and rebuild; do not publish" >&2
       exit 1
     fi
-    records+=("$(printf '%s\n' "${plats[@]}" | jq -sc --arg name "$name" --arg digest "$digest" \
-      '{name: $name, digest: $digest, platforms: .,
+    records+=("$(printf '%s\n' "${plats[@]}" | jq -sc --arg name "$name" --arg digest "$digest" --arg stig "$stig" \
+      '{name: $name, digest: $digest, platforms: ., stig: $stig,
         vulns_grype: ([.[] | "\(.arch): \(.vulns_grype)"] | join("; ")),
         vulns_trivy: ([.[] | "\(.arch): \(.vulns_trivy)"] | join("; "))}')")
   done
@@ -216,6 +222,45 @@ scan_images() {
     '{scan_db: $scan_db, scan_db_trivy: $scan_db_trivy, images: .}' > "$CUT_DIR/scan/records.json"
   "$TEMPER_HOME/scripts/scans-json.sh" "$CUT_DIR/scan/records.json" "$CUT_DIR/scan" "$DATE" "$CUT_DIR/${PROJECT_NAME}-${DATE}.vex.json" \
     > "$CUT_DIR/${PROJECT_NAME}-${DATE}.scans.json"
+  pack_stig
+}
+
+# stig_summary <image>: its GPOS SRG result counts per platform, from the
+# summaries check-stig.sh wrote, for the manifest.
+stig_summary() {
+  local files
+  shopt -s nullglob
+  files=("$TAR_DIR/stig/$1"/*.summary.json)
+  shopt -u nullglob
+  [ ${#files[@]} -gt 0 ] || { echo "$1: no GPOS SRG results under $TAR_DIR/stig/$1" >&2; return 1; }
+  jq -rs '[.[] | "\(.platform): " + ([.results | to_entries[] | "\(.key)=\(.value)"] | join(" "))
+          + (if (.allowed | length) > 0
+             then " (failures allowed for the tier: " + ([.allowed | to_entries[] | "\(.key) \(.value)"] | join(", ")) + ")"
+             else "" end)] | join("; ")' "${files[@]}"
+}
+
+# pack_stig: the release's GPOS SRG file. The datastream the images were
+# assessed against, and each published image's results, report and
+# summary per platform, with a SHA256SUMS list; the manifest records the
+# file's sha256. The archive's entries carry the release date, so the same
+# results pack to the same bytes.
+pack_stig() {
+  local b="${PROJECT_NAME}-${DATE}.stig" w="$CUT_DIR/stig-pack" n
+  rm -rf "$w"
+  mkdir -p "$w/$b"
+  cp "$TAR_DIR/stig/temper-gpos-ds.xml" "$w/$b/"
+  for n in $(printf '%s\n' "${records[@]}" | jq -r .name); do
+    cp -R "$TAR_DIR/stig/$n" "$w/$b/$n"
+  done
+  { echo "release: ${DATE}"
+    echo "commit: ${TEMPER_REV}"
+    echo "profile: Temper's profile of DISA's GPOS SRG (stig/README.md at the commit)"
+    echo "srg: $(cat "$TEMPER_HOME/stig/srg-source")"
+  } > "$w/$b/RELEASE.txt"
+  (cd "$w/$b" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="${DATE:0:4}-${DATE:5:2}-${DATE:8:2} 00:00:00Z" \
+    -C "$w" -cf - "$b" | gzip -n > "$CUT_DIR/$b.tar.gz"
+  rm -rf "$w"
 }
 
 publish() {
@@ -458,6 +503,9 @@ finalize() {
   VEX="${CUT_DIR}/${PROJECT_NAME}-${DATE}.vex.json"
   [ -s "$VEX" ] || { echo "no $VEX — the scan phase's records are missing" >&2; exit 1; }
   VEX_SHA256=$(sha256sum "$VEX" | cut -d' ' -f1)
+  STIG="${CUT_DIR}/${PROJECT_NAME}-${DATE}.stig.tar.gz"
+  [ -s "$STIG" ] || { echo "no $STIG — the scan phase's records are missing" >&2; exit 1; }
+  STIG_SHA256=$(sha256sum "$STIG" | cut -d' ' -f1)
 
   MANIFEST="${CUT_DIR}/${PROJECT_NAME}-${DATE}.manifest.yaml"
   if [ "$SIGNING" = keyless ]; then
@@ -478,6 +526,8 @@ finalize() {
     echo "scans_sha256: \"${SCANS_SHA256}\""
     echo "vex: \"$(basename "$VEX")\""
     echo "vex_sha256: \"${VEX_SHA256}\""
+    echo "stig: \"$(basename "$STIG")\""
+    echo "stig_sha256: \"${STIG_SHA256}\""
     echo "latest: \"${LATEST_NOTE}\""
     echo "signing: \"${SIGNING}\""
     if [ "$SIGNING" = keyless ]; then
@@ -490,12 +540,12 @@ finalize() {
       (if .primary then "    tag: \"\($date)\"\n" else "" end) +
       "    release: \"\($date)\"\n    primary: \(.primary)\n" +
       (if .line != "" then "    line: \"\(.line)\"\n    line_tag: \"\(.line)-\($date)\"\n    line_latest: \"\($ln[.repository + ":" + .line])\"\n" else "" end) +
-      "    digest: \"\(.digest)\"\n    vulns_at_cut: \"\(.vulns_grype)\"\n    vulns_trivy_at_cut: \"\(.vulns_trivy)\"\n    signed: true\n    attestations: \"\($att)\"\n    platforms:" +
+      "    digest: \"\(.digest)\"\n    vulns_at_cut: \"\(.vulns_grype)\"\n    vulns_trivy_at_cut: \"\(.vulns_trivy)\"\n    stig_at_cut: \"\(.stig)\"\n    signed: true\n    attestations: \"\($att)\"\n    platforms:" +
       ([.platforms[] | "\n      \(.arch): \"\(.digest)\""] | join(""))' "$IMAGES_JSON"
   } > "$MANIFEST"
   echo "---"
   echo "release complete: $(jq '.images | length' "$IMAGES_JSON") images, release ${DATE} (${IMAGE_REPO})"
-  echo "manifest: $MANIFEST (sign it and attach it, with $(basename "$SCANS") and $(basename "$VEX"), to the release for ${DATE}; do not commit them)"
+  echo "manifest: $MANIFEST (sign it and attach it, with $(basename "$SCANS"), $(basename "$VEX") and $(basename "$STIG"), to the release for ${DATE}; do not commit them)"
 }
 
 case "$PHASE" in
