@@ -39,16 +39,8 @@ expected_uid() {
   fi
 }
 
-# Debug variants are exempt from the no-shell/no-apk checks (policy §2) but
-# still checked for setuid and run-as.
-is_debug() { case "$1" in *-debug) return 0 ;; *) return 1 ;; esac; }
-# Images that ship a shell by design (policy §2).
-# An older version line (images/node-builder-24) is in its repository's tier.
-is_shell_tier() {
-  local r="$1"
-  [ -f "images/$1/repo" ] && r=$(tr -d '[:space:]' < "images/$1/repo")
-  case "$r" in base-shell|base-glibc-dev|go-builder|node-builder|rust-builder) return 0 ;; *) return 1 ;; esac
-}
+# is_debug, is_shell_tier: the tiers policy §2 exempts.
+. "$TEMPER_HOME/scripts/policy-tiers.sh"
 
 # "mode name" per tar -tv line. A symlink line ends "name -> target": the
 # name is the field before "->". A hard-link line ends "name link to

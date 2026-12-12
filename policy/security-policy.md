@@ -97,6 +97,7 @@ None of them is a production runtime base image.
 | Requirement | Gate |
 |---|---|
 | Nonroot UID, no setuid, no package manager, shell only in the shell tier | `scripts/check-policy.sh` inspects every built image; any violation fails the build |
+| GPOS SRG profile | `scripts/check-stig.sh` assesses every built image against Temper's profile of DISA's GPOS SRG (`stig/`); a failed requirement fails the build, except where its check does not apply to the image's tier |
 | Read-only rootfs, dropped capabilities | Runtime requirements for deployments; apko config review only, not checked in CI |
 | Pinned packages | Images build from the committed lockfiles; CI re-locks and reports drift as a warning |
 | Reproducible builds | CI builds every image twice and fails if the builds differ |

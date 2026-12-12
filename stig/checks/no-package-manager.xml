@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<oval_definitions xmlns="http://oval.mitre.org/XMLSchema/oval-definitions-5"
+    xmlns:oval="http://oval.mitre.org/XMLSchema/oval-common-5"
+    xmlns:unix="http://oval.mitre.org/XMLSchema/oval-definitions-5#unix"
+    xmlns:ind="http://oval.mitre.org/XMLSchema/oval-definitions-5#independent"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <generator>
+    <oval:product_name>Temper GPOS SRG profile</oval:product_name>
+    <oval:schema_version>5.11.2</oval:schema_version>
+    <oval:timestamp>2026-12-12T00:00:00</oval:timestamp>
+  </generator>
+  <definitions>
+    <definition class="compliance" id="oval:io.github.malisec.temper:def:4" version="1">
+      <metadata>
+        <title>no-package-manager</title>
+        <description>No package manager, and every package repository the image names is HTTPS.</description>
+      </metadata>
+      <criteria operator="AND">
+        <criterion test_ref="oval:io.github.malisec.temper:tst:401" comment="no apk program"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:402" comment="no apk-tools package"/>
+        <criterion test_ref="oval:io.github.malisec.temper:tst:403" comment="every line of /etc/apk/repositories is an HTTPS URL"/>
+      </criteria>
+    </definition>
+  </definitions>
+  <tests>
+    <unix:file_test id="oval:io.github.malisec.temper:tst:401" version="1" check="all" check_existence="none_exist" comment="no apk program">
+      <unix:object object_ref="oval:io.github.malisec.temper:obj:401"/>
+    </unix:file_test>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:402" version="1" check="all" check_existence="none_exist" comment="no apk-tools package">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:402"/>
+    </ind:textfilecontent54_test>
+    <ind:textfilecontent54_test id="oval:io.github.malisec.temper:tst:403" version="1" check="all" check_existence="none_exist" comment="no repository that is not HTTPS">
+      <ind:object object_ref="oval:io.github.malisec.temper:obj:403"/>
+    </ind:textfilecontent54_test>
+  </tests>
+  <objects>
+    <unix:file_object id="oval:io.github.malisec.temper:obj:401" version="1">
+      <unix:path var_ref="oval:io.github.malisec.temper:var:401" var_check="at least one"/>
+      <unix:filename>apk</unix:filename>
+    </unix:file_object>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:402" version="1">
+      <ind:filepath>/usr/lib/apk/db/installed</ind:filepath>
+      <ind:pattern operation="pattern match">^P:apk-tools$</ind:pattern>
+      <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
+    </ind:textfilecontent54_object>
+    <ind:textfilecontent54_object id="oval:io.github.malisec.temper:obj:403" version="1">
+      <ind:filepath>/etc/apk/repositories</ind:filepath>
+      <ind:pattern operation="pattern match">^(?!\s*#)(?!\s*$)(?!\s*https://).*$</ind:pattern>
+      <ind:instance datatype="int" operation="greater than or equal">1</ind:instance>
+    </ind:textfilecontent54_object>
+  </objects>
+  <variables>
+    <constant_variable id="oval:io.github.malisec.temper:var:401" version="1" datatype="string" comment="program directories"><value>/usr/bin</value><value>/usr/sbin</value><value>/bin</value><value>/sbin</value><value>/usr/libexec</value></constant_variable>
+  </variables>
+</oval_definitions>

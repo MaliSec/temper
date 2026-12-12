@@ -151,6 +151,20 @@ jobs:
       - name: Policy gate
         run: ./scripts/check-policy.sh
 
+      - name: GPOS SRG check
+        run: ./scripts/check-stig.sh
+
+      - name: Upload GPOS SRG results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stig-results-${{ matrix.arch }}
+          path: |
+            dist/stig/*.xml
+            dist/stig/*.html
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Smoke python images (every line)
         env:
           ARCH: ${{ matrix.docker_arch }}
