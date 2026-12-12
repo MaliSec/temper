@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/base-openssl-fips/apko.yaml",
-    "checksum": "sha256-KcKQnz/XGaT5CHW6LyVNHm3kCdujBdnlEtDUL0N80GA="
+    "checksum": "sha256-ogTM0hFvrHaVSQszviF5k3YaXT61MRPAVMX5lfYI23Y="
   },
   "contents": {
     "keyring": [

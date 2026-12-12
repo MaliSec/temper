@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/base-openssl/apko.yaml",
-    "checksum": "sha256-4pyG8GoNrrSl7c7GyR9Xw7yZNilc/ZTzoJhmi/Il/ho="
+    "checksum": "sha256-445WfPdRdtXXfTk5gI7g1KefwOBRfWruDBT9fPcNPyc="
   },
   "contents": {
     "keyring": [

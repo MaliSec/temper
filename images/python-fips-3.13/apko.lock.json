@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/python-fips-3.13/apko.yaml",
-    "checksum": "sha256-eS48frpY7/ldV9SPkVg+FSXMSfDIeN1hPORXviU4aTw="
+    "checksum": "sha256-0EUEXIKOtuffkZEjDQKcJGzxGaR4iY7frPy9TOjy4RE="
   },
   "contents": {
     "keyring": [

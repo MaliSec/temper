@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/go-builder/apko.yaml",
-    "checksum": "sha256-VYVFTbQnoHCgmp4SJQeoRC/qNfdVpyJqJgh/0rmF7q0="
+    "checksum": "sha256-FsXL4KIb+PL5iBqrYRlCalJqG9WaifsAAngVoVpfLZ4="
   },
   "contents": {
     "keyring": [

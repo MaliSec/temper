@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/node-fips-24/apko.yaml",
-    "checksum": "sha256-KVzPi8Z1YN+c6Xprjl9p3He7o31YrdNUb55u8KFb8Q8="
+    "checksum": "sha256-nvey9DdgjxNPW1P6RP4Zk2ZyFKhlWys5TfRHE85rFzM="
   },
   "contents": {
     "keyring": [

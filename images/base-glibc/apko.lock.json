@@ -2,7 +2,7 @@
   "version": "v1",
   "config": {
     "name": "images/base-glibc/apko.yaml",
-    "checksum": "sha256-CAf+zIgk7nDLOOvjjWgoQtwrnbmmgeEkPERiiiU0WgM="
+    "checksum": "sha256-1wiiKNfjUptKBwZfo3LkeW6SO05wX34qNYDl5HJo8cY="
   },
   "contents": {
     "keyring": [

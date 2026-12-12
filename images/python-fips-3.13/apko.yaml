@@ -52,3 +52,12 @@ entrypoint: {}
 archs:
   - x86_64
   - aarch64
+
+paths:
+  # apko drops the sticky bit packages set on directories
+  # (chainguard-dev/apko#2455); /var/tmp must be 1777.
+  - path: /var/tmp
+    type: directory
+    uid: 0
+    gid: 0
+    permissions: 0o1777
