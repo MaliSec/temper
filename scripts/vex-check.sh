@@ -10,8 +10,9 @@
 # product that is not a Temper image repository or names no package
 # version, or two statements for one product and package version.
 #
-# Also fails on evidence (vex/evidence/<CVE>.json, read by vex-carry.sh and
-# tests/vex-checks.sh) that does not match its statements: a line whose
+# Also fails on a statement file without evidence (vex/evidence/<CVE>.json,
+# read by vex-carry.sh and tests/vex-checks.sh), and on evidence that does
+# not match its statements: a line whose
 # status differs from the statements for that package, a fixed line without
 # fix commits, a commit that is not a full SHA, an unknown project, an issue
 # not in the project's form (cpython: gh-<number>; glibc: bz-<number>, or
@@ -50,6 +51,7 @@ shopt -u nullglob
 for f in "${files[@]}"; do
   vuln=$(basename "$f" .json)
   jq -e . "$f" >/dev/null 2>&1 || { fail "$f: not valid JSON"; continue; }
+  [ -f "$VEX_DIR/evidence/$vuln.json" ] || fail "$f: no evidence ($VEX_DIR/evidence/$vuln.json)"
   jq -e '(.statements | type) == "array" and all(.statements[]; type == "object"
           and ((.products // []) | type) == "array" and all((.products // [])[]; type == "object"
           and ((.subcomponents // []) | type) == "array"))' "$f" >/dev/null 2>&1 \

@@ -200,6 +200,19 @@ jobs:
           for tar in dist/*.tar; do docker load -q < "$tar"; done
           tests/vex-checks.sh ${{ matrix.docker_arch }}
 
+      # Each fixed or affected statement the pull request adds, checked
+      # against the source Wolfi builds that version from: a fixed one
+      # needs a fix commit from its evidence in that source.
+      - name: VEX statements against their source
+        if: github.event_name == 'pull_request' && matrix.arch == 'x86_64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin "$BASE"
+          ./scripts/vex-carry.sh --verify "$BASE"
+
       # The images above are loaded, so the suite's smoke cases run too.
       - name: Repository tests
         run: |
