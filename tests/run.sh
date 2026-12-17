@@ -749,8 +749,13 @@ evid "no project" "$(good glibc | jq -c 'del(.project)')"
 evid "an unknown project" "$(good glibc | jq -c '.project = "openssl"')"
 evid "a glibc issue that is not bz-<number>" "$(good glibc | jq -c '.issue = "gh-1"')"
 evid "a cpython issue that is not gh-<number>" "$(good cpython | jq -c '.issue = "bz-1"')"
+evid "a cpython issue that is the vulnerability" "$(good cpython | jq -c '.issue = "CVE-1"')"
+evid "a glibc issue that is another vulnerability" "$(good glibc | jq -c '.issue = "CVE-2"')"
 evid "a glibc check that is not C" "$(good glibc | jq -c '.check = "tests/vex/CVE-2026-16052.py"')"
 evid "a cpython check that is not Python" "$(good cpython | jq -c '.check = "tests/vex/CVE-2026-121758.c"')"
+good glibc | jq -c '.issue = "CVE-1"' > "$vx/evidence/CVE-1.json"
+./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 && ok "vex-check accepts glibc evidence naming the vulnerability as its issue" \
+  || fail "vex-check refuses glibc evidence naming the vulnerability as its issue"
 for proj in glibc cpython; do
   good "$proj" > "$vx/evidence/CVE-1.json"
   ./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 && ok "vex-check accepts $proj evidence that matches its statements" \

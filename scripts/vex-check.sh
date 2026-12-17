@@ -14,7 +14,8 @@
 # tests/vex-checks.sh) that does not match its statements: a line whose
 # status differs from the statements for that package, a fixed line without
 # fix commits, a commit that is not a full SHA, an unknown project, an issue
-# not in the project's form (cpython: gh-<number>, glibc: bz-<number>), or a
+# not in the project's form (cpython: gh-<number>; glibc: bz-<number>, or
+# the vulnerability itself when glibc filed no bug for it), or a
 # missing check script (.py, or .c for glibc).
 #
 # Reports, without failing, a statement whose package version no image of
@@ -117,7 +118,8 @@ for e in "${evidence[@]}"; do
     [ (if .vulnerability != $v then "names \(.vulnerability), not \($v)" else empty end),
       ({cpython: "gh", glibc: "bz"}[.project // ""] as $pre |
         if $pre == null then "project is not cpython or glibc"
-        elif (.issue // "" | test("^" + $pre + "-[0-9]+$")) | not then "issue is not \($pre)-<number>"
+        elif ((.issue // "" | test("^" + $pre + "-[0-9]+$")) or ($pre == "bz" and .issue == $v)) | not then
+          "issue is not \($pre)-<number>\(if $pre == "bz" then " or \($v)" else "" end)"
         else empty end),
       (if ((.upstream // []) | length) == 0 or any(.upstream[]; sha | not) then "upstream must list full commit SHAs" else empty end),
       (if ((.lines // {}) | length) == 0 then "no lines" else empty end),
