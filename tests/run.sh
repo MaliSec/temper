@@ -720,11 +720,16 @@ jq -n '{Results: [{Vulnerabilities: [{VulnerabilityID: "GHSA-xxxx-yyyy-zzzz", Pk
 [ "$(STUB_CALLED="$tk/called" GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/none.json" 2>/dev/null)" = 0 ] && [ ! -e "$tk/called" ] \
   && ok "trivy-kev reports 0, without a lookup, for findings with no CVE id" || fail "trivy-kev mishandles findings with no CVE id"
 expect_fail "trivy-kev fails when grype's database cannot be searched" env STUB_FAIL=1 GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/hit.json"
+echo '{"Results": [' > "$tk/bad.json"
+expect_fail "trivy-kev fails on a report it cannot read" env GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/bad.json"
+expect_fail "trivy-kev fails on a missing report" env GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/no-such.json"
 grep -q 'kev_total=$(( kev_total + kev + tkev ))' scripts/cut-registry.sh && grep -q 'trivy-kev.sh' scripts/cut-registry.sh \
   && ok "the gate counts known-exploited findings from trivy as well as grype" \
   || fail "the gate counts known-exploited findings from grype only"
 grep -q 'SCAN_DB_MAX_AGE' scripts/cut-registry.sh && grep -q 'failing the cut (ALLOW_STALE_DB=1 overrides)' scripts/cut-registry.sh \
   && ok "the gate fails on a scanner database past its age limit" || fail "the gate only warns on a stale scanner database"
+grep -qF '[ "$secs" -le $(( SCAN_DB_MAX_AGE * 86400 )) ]' scripts/cut-registry.sh \
+  && ok "the age limit is checked against the unrounded age" || fail "the age limit is checked against whole days"
 expect_fail "a SCAN_DB_MAX_AGE that is not a number fails" env SCAN_DB_MAX_AGE=five ./scripts/cut-registry.sh scan
 
 echo "== vex-check.sh: OpenVEX statements =="
@@ -790,6 +795,9 @@ evid "a fixed line without fix commits" "$(good glibc | jq -c '.lines["glibc-2.4
 evid "a short commit" "$(good glibc | jq -c '.upstream = ["0123456"]')"
 evid "a missing check" "$(good glibc | jq -c '.check = "tests/vex/none.c"')"
 evid "a package no statement names" "$(good glibc | jq -c '.lines = {zlib: .lines["glibc-2.44"]}')"
+vexdoc CVE-1.json "{\"vulnerability\": {\"name\": \"CVE-1\"}, \"products\": [{\"@id\": \"pkg:oci/node?repository_url=ghcr.io/malisec/temper/node\", \"subcomponents\": [{\"@id\": \"pkg:apk/wolfi/glibc-2.44@0-r0\"}, {\"@id\": \"pkg:apk/wolfi/glibc-2.44-dev@0-r0\"}]}], \"status\": \"affected\", \"action_statement\": \"x\"}"
+evid "no line for a package a statement names" "$(good glibc)"
+vexdoc CVE-1.json "{\"vulnerability\": {\"name\": \"CVE-1\"}, \"products\": [$p], \"status\": \"affected\", \"action_statement\": \"x\"}"
 evid "no project" "$(good glibc | jq -c 'del(.project)')"
 evid "an unknown project" "$(good glibc | jq -c '.project = "openssl"')"
 evid "a glibc issue that is not bz-<number>" "$(good glibc | jq -c '.issue = "gh-1"')"
@@ -937,7 +945,7 @@ carry_degraded "with a release tag not fetched, the carry still handles current 
 # source. The stub recipe builds the commit in a local glibc history; one
 # fix commit is in it and one is not.
 vg="$TMP/vglibc"; git init -q -b main "$vg"
-git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "fix bug 1"
+git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "fix the overflow"
 in_src=$(git -C "$vg" rev-parse HEAD)
 git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "later"
 src=$(git -C "$vg" rev-parse HEAD)
@@ -946,24 +954,38 @@ git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q 
 not_in_src=$(git -C "$vg" rev-parse HEAD)
 git -C "$vg" checkout -q main
 printf 'package:\n  name: glibc-2.44\n  version: "2.44"\n  epoch: 4\npipeline:\n  - uses: git-checkout\n    with:\n      repository: https://sourceware.org/git/glibc.git\n      expected-commit: %s\n' "$src" > "$TMP/vrecipe.yaml"
-verify_case() { # verify_case <fix commit>: --verify on a fixed statement for r4 added since the base
-  carry_case fixed '["r1"]' >/dev/null || true
+verify_case() { # verify_case <status> <fix commit> [<package>]: --verify on a <status> statement for <package> (glibc-2.44) r4 added since the base
+  local base
+  carry_case "$1" '["r1"]' >/dev/null || true
   git -C "$cp_" add -A; git -C "$cp_" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m base
-  jq --arg f "$1" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"
+  base=$(git -C "$cp_" rev-parse HEAD)
+  jq --arg f "$2" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"
   mv "$TMP/vev.json" "$cp_/vex/evidence/CVE-1.json"
-  jq '.statements[0].products[0].subcomponents += [{"@id": "pkg:apk/wolfi/glibc-2.44@2.44-r4"}]' "$cp_/vex/CVE-1.json" > "$TMP/vdoc.json"
+  jq --arg s "pkg:apk/wolfi/${3:-glibc-2.44}@2.44-r4" '.statements[0].products[0].subcomponents += [{"@id": $s}]' "$cp_/vex/CVE-1.json" > "$TMP/vdoc.json"
   mv "$TMP/vdoc.json" "$cp_/vex/CVE-1.json"
-  (cd "$cp_" && RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" \
+  # Run from this checkout: the base is resolved in the project's repository.
+  RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" \
     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$vg.insteadOf" GIT_CONFIG_VALUE_0=https://sourceware.org/git/glibc.git \
-    "$OLDPWD/scripts/vex-carry.sh" --verify HEAD 2>&1)
+    ./scripts/vex-carry.sh --verify "$base" 2>&1
 }
-out=$(verify_case "$in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
+out=$(verify_case fixed "$in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
   && ok "--verify accepts a new fixed statement whose fix commit is in the source of that version" \
   || fail "--verify refused a fixed statement whose fix is in its source: $out"
-out=$(verify_case "$not_in_src") && rc=0 || rc=$?
+out=$(verify_case fixed "$not_in_src") && rc=0 || rc=$?
 [ "$rc" = 1 ] && grep -qF -- '- CVE-1: glibc-2.44 2.44-r4 (fixed): ' <<<"$out" \
   && ok "--verify refuses a new fixed statement whose fix commit is not in the source of that version" \
   || fail "--verify accepted a fixed statement whose fix is not in its source (exit $rc): $out"
+out=$(verify_case affected "$not_in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
+  && ok "--verify accepts a new affected statement whose source has none of its fix commits" \
+  || fail "--verify refused an affected statement whose source has no fix: $out"
+out=$(verify_case affected "$in_src") && rc=0 || rc=$?
+[ "$rc" = 1 ] && grep -qF -- "- CVE-1: glibc-2.44 2.44-r4 (affected): " <<<"$out" && grep -qF "${in_src:0:8}" <<<"$out" \
+  && ok "--verify refuses a new affected statement whose source has one of its line's fix commits" \
+  || fail "--verify accepted an affected statement whose source has its fix (exit $rc): $out"
+out=$(verify_case fixed "$in_src" glibc-2.44-dev) && rc=0 || rc=$?
+[ "$rc" = 1 ] && grep -qF -- '- CVE-1: glibc-2.44-dev 2.44-r4 (fixed): its evidence has no line for glibc-2.44-dev' <<<"$out" \
+  && ok "--verify refuses a new statement for a package its evidence has no line for" \
+  || fail "--verify accepted a statement for a package without evidence (exit $rc): $out"
 grep -qF './scripts/vex-carry.sh --verify "$BASE"' .github/workflows/temper-build.yml \
   && ok "pull requests check new VEX statements against their source" \
   || fail "pull requests do not check new VEX statements against their source"

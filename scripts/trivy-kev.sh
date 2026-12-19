@@ -14,14 +14,19 @@ GRYPE=${GRYPE:-grype}
 cfg=()
 [ -z "${SCANNER_CONFIG:-}" ] || cfg=(-c "$SCANNER_CONFIG")
 
-mapfile -t cves < <(jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID | select(test("^CVE-[0-9]+-[0-9]+$"))] | unique[]' "$TRIVY_JSON")
-if [ "${#cves[@]}" = 0 ]; then echo 0; exit 0; fi
+ids=$(jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID | select(test("^CVE-[0-9]+-[0-9]+$"))] | unique[]' "$TRIVY_JSON") \
+  || { echo "trivy-kev: cannot read $TRIVY_JSON" >&2; exit 1; }
+if [ -z "$ids" ]; then echo 0; exit 0; fi
+mapfile -t cves <<<"$ids"
 
 kev=$("$GRYPE" db search vuln "${cves[@]}" "${cfg[@]}" -o json 2>/dev/null \
   | jq -c '[.[] | select((.known_exploited // []) | length > 0) | .id] | unique') \
   || { echo "trivy-kev: looking up ${#cves[@]} CVE(s) in grype's database failed" >&2; exit 1; }
 
-mapfile -t found < <(jq -r --argjson kev "$kev" '.Results[]?.Vulnerabilities[]?
-  | select(.VulnerabilityID as $v | $kev | index([$v])) | "\(.VulnerabilityID) in \(.PkgName) \(.InstalledVersion)"' "$TRIVY_JSON")
+hits=$(jq -r --argjson kev "$kev" '.Results[]?.Vulnerabilities[]?
+  | select(.VulnerabilityID as $v | $kev | index([$v])) | "\(.VulnerabilityID) in \(.PkgName) \(.InstalledVersion)"' "$TRIVY_JSON") \
+  || { echo "trivy-kev: cannot read $TRIVY_JSON" >&2; exit 1; }
+found=()
+[ -z "$hits" ] || mapfile -t found <<<"$hits"
 for f in "${found[@]}"; do echo "trivy-kev: $f" >&2; done
 echo "${#found[@]}"

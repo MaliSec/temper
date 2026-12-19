@@ -41,12 +41,13 @@ set -euo pipefail
 verify_base=""
 case "${1:-}" in
   "") ;;
-  --verify) verify_base=${2:?usage: vex-carry.sh [--verify <base ref>]}
-    git rev-parse -q --verify "$verify_base^{commit}" >/dev/null \
-      || { echo "vex-carry: $verify_base is not a commit" >&2; exit 1; } ;;
+  --verify) verify_base=${2:?usage: vex-carry.sh [--verify <base ref>]} ;;
   *) echo "usage: vex-carry.sh [--verify <base ref>]" >&2; exit 1 ;;
 esac
 . "$(dirname "$0")/project.sh"
+# The base is a commit of the project's repository.
+[ -z "$verify_base" ] || git rev-parse -q --verify "$verify_base^{commit}" >/dev/null \
+  || { echo "vex-carry: $verify_base is not a commit" >&2; exit 1; }
 
 REGISTRY_REPO=$PROJECT_IMAGES
 WOLFI="wolfi-dev/os"
@@ -196,7 +197,10 @@ judge() {
       return 1 ;;
     affected)
       hit=$(git -C "$work/$project" log --format=%h -i -E --grep="$grep_issue" "$src" | head -3 | tr '\n' ' ')
-      for f in "${upstream[@]}"; do printf '%s\n' "${picked[@]}" | grep -qx "$f" && hit+="cherry-pick ${f:0:8} "; done
+      for f in "${upstream[@]}" "${fix[@]}"; do
+        if ancestor "$project" "$f" "$src"; then hit+="${f:0:8} "
+        elif printf '%s\n' "${picked[@]}" | grep -qx "$f"; then hit+="cherry-pick ${f:0:8} "; fi
+      done
       [ -n "$hit" ] || return 0
       reason="$project ${src:0:8} (wolfi-dev/os ${wolfi:0:8}) has commits for $issue: ${hit% }; the fix may have arrived"
       return 1 ;;
@@ -217,18 +221,21 @@ if [ -n "$verify_base" ]; then
     else grep_issue=${issue_re[$project]//<n>/${issue#*-}}; fi
     mapfile -t upstream < <(jq -r '.upstream[]' "$ev")
     base_doc=$(git show "$verify_base:$doc" 2>/dev/null) || base_doc='{"statements": []}'
-    while IFS=$'\t' read -r pkg _ fixes; do
-      read -ra fix <<<"$fixes"
+    # Each package the statements name; its fix commits come from its evidence line.
+    while IFS= read -r pkg; do
+      line=$(jq -c --arg p "$pkg" '.lines[$p] // empty' "$ev")
+      read -ra fix <<<"$(jq -r '(.fix // []) | join(" ")' <<<"${line:-null}")"
       # Each (status, version) the statements give this package, new since the base.
       while IFS=$'\t' read -r status ver; do
         jq -e --arg st "$status" --arg s "pkg:apk/wolfi/$pkg@$ver" \
           'any(.statements[]; .status == $st and any(.products[]?.subcomponents[]?; ."@id" == $s))' <<<"$base_doc" >/dev/null && continue
         [ "$status" = fixed ] || [ "$status" = affected ] || continue
         checked=$((checked + 1))
+        [ -n "$line" ] || { bad+=("$cve: $pkg $ver ($status): its evidence has no line for $pkg"); continue; }
         judge "$status" "$pkg" "$ver" || bad+=("$cve: $pkg $ver ($status): $reason")
       done < <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '[.statements[] | .status as $s | .products[]?.subcomponents[]?
         | ."@id" | select(startswith($pk)) | [$s, ltrimstr($pk)]] | unique[] | @tsv' "$doc")
-    done < <(jq -r '.lines | to_entries[] | [.key, .value.status, ((.value.fix // []) | join(" "))] | @tsv' "$ev")
+    done < <(jq -r '[.statements[].products[]?.subcomponents[]?."@id" | capture("^pkg:apk/wolfi/(?<p>[^@]+)@").p] | unique[]' "$doc")
   done
   echo "vex-carry --verify $verify_base: $checked new fixed or affected statement(s) checked against their source, ${#bad[@]} that do not hold"
   if [ "${#bad[@]}" -gt 0 ]; then printf -- '- %s\n' "${bad[@]}"; exit 1; fi

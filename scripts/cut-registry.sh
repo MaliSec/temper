@@ -131,34 +131,37 @@ scan_images() {
   # DB freshness is read from the local cache; the workflow refreshes it
   # before this script runs.
   TRIVY_DB_NOTE="trivy DB metadata not found (results recorded, freshness unknown)"
-  TRIVY_DB_AGE=unknown
+  TRIVY_DB_AGE=unknown TRIVY_DB_SECS=unknown
   trivy_cache="${XDG_CACHE_HOME:-$HOME/.cache}/trivy/db"
   if [ -f "$trivy_cache/metadata.json" ]; then
     TRIVY_DB_BUILT=$(sed -n 's/.*"UpdatedAt": *"\([^"]*\)".*/\1/p' "$trivy_cache/metadata.json" | head -1)
     TRIVY_DB_VERSION=$(sed -n 's/.*"Version": *\([0-9]*\).*/\1/p' "$trivy_cache/metadata.json" | head -1)
     [ -n "$TRIVY_DB_BUILT" ] || TRIVY_DB_BUILT=unknown
     # GNU date rejects trivy's fractional seconds ("...44.233Z"); strip them.
-    TRIVY_DB_AGE=$(( ( $(date -u +%s) - $(date -u -d "$(echo "$TRIVY_DB_BUILT" | sed 's/\.[0-9]*Z$/Z/')" +%s 2>/dev/null || echo 0) ) / 86400 ))
+    TRIVY_DB_SECS=$(( $(date -u +%s) - $(date -u -d "$(echo "$TRIVY_DB_BUILT" | sed 's/\.[0-9]*Z$/Z/')" +%s 2>/dev/null || echo 0) ))
+    TRIVY_DB_AGE=$(( TRIVY_DB_SECS / 86400 ))
     TRIVY_DB_NOTE="trivy DB built ${TRIVY_DB_BUILT}, schema ${TRIVY_DB_VERSION:-unknown}, age ${TRIVY_DB_AGE}d"
   fi
   echo "    $TRIVY_DB_NOTE"
 
   DB_NOTE="grype DB status unavailable (results recorded, freshness unknown)"
-  DB_AGE="unknown"
+  DB_AGE="unknown" DB_SECS=unknown
   if db_status=$("$GRYPE" db status -c "$SCANNER_CONFIG" -o json 2>/dev/null) && [ "$(jq -r '.valid' <<<"$db_status")" = "true" ]; then
     DB_BUILT=$(jq -r '.built // "unknown"' <<<"$db_status")
     DB_VERSION=$(jq -r '.schemaVersion // "unknown"' <<<"$db_status")
-    DB_AGE=$(( ( $(date -u +%s) - $(date -u -d "$DB_BUILT" +%s 2>/dev/null || echo 0) ) / 86400 ))
+    DB_SECS=$(( $(date -u +%s) - $(date -u -d "$DB_BUILT" +%s 2>/dev/null || echo 0) ))
+    DB_AGE=$(( DB_SECS / 86400 ))
     DB_NOTE="grype DB built ${DB_BUILT}, schema ${DB_VERSION}, age ${DB_AGE}d"
   fi
   echo "    $DB_NOTE"
   # A stale database passes findings published since it was built, so the
   # gate does not run on one. ALLOW_STALE_DB=1 cuts anyway; the manifest
   # records each database's age either way.
-  for db in "trivy $TRIVY_DB_AGE" "grype $DB_AGE"; do
-    read -r tool age <<<"$db"
-    [ "$age" != unknown ] && [ "$age" -le "$SCAN_DB_MAX_AGE" ] && continue
-    msg="$tool DB age is $age (days); the limit is $SCAN_DB_MAX_AGE"
+  # The limit is in whole days, against the unrounded age.
+  for db in "trivy $TRIVY_DB_SECS $TRIVY_DB_AGE" "grype $DB_SECS $DB_AGE"; do
+    read -r tool secs age <<<"$db"
+    [ "$secs" != unknown ] && [ "$secs" -le $(( SCAN_DB_MAX_AGE * 86400 )) ] && continue
+    msg="$tool DB age is $age (days, rounded down); the limit is $SCAN_DB_MAX_AGE"
     if [ "$GATE_VULNS" != "true" ] || [ "${ALLOW_STALE_DB:-}" = 1 ]; then
       echo "    WARNING: $msg — scan results may be incomplete" >&2
     else
