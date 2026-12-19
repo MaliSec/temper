@@ -10,13 +10,14 @@
 # product that is not a Temper image repository or names no package
 # version, or two statements for one product and package version.
 #
-# Also fails on evidence (vex/evidence/<CVE>.json, read by vex-carry.sh and
-# tests/vex-checks.sh) that does not match its statements: a line whose
-# status differs from the statements for that package, a fixed line without
-# fix commits, a commit that is not a full SHA, an unknown project, an issue
-# not in the project's form (cpython: gh-<number>; glibc: bz-<number>, or
-# the vulnerability itself when glibc filed no bug for it), or a
-# missing check script (.py, or .c for glibc).
+# Also fails on a statement file without evidence (vex/evidence/<CVE>.json,
+# read by vex-carry.sh and tests/vex-checks.sh), and on evidence that does
+# not match its statements: a package the statements name without a line,
+# a line whose status differs from the statements for that package, a
+# fixed line without fix commits, a commit that is not a full SHA, an
+# unknown project, an issue not in the project's form (cpython:
+# gh-<number>; glibc: bz-<number>, or the vulnerability itself when glibc
+# filed no bug for it), or a missing check script (.py, or .c for glibc).
 #
 # Reports, without failing, a statement whose package version no image of
 # that repository ships any more. Keep it: it still covers the releases
@@ -50,6 +51,7 @@ shopt -u nullglob
 for f in "${files[@]}"; do
   vuln=$(basename "$f" .json)
   jq -e . "$f" >/dev/null 2>&1 || { fail "$f: not valid JSON"; continue; }
+  [ -f "$VEX_DIR/evidence/$vuln.json" ] || fail "$f: no evidence ($VEX_DIR/evidence/$vuln.json)"
   jq -e '(.statements | type) == "array" and all(.statements[]; type == "object"
           and ((.products // []) | type) == "array" and all((.products // [])[]; type == "object"
           and ((.subcomponents // []) | type) == "array"))' "$f" >/dev/null 2>&1 \
@@ -123,6 +125,8 @@ for e in "${evidence[@]}"; do
         else empty end),
       (if ((.upstream // []) | length) == 0 or any(.upstream[]; sha | not) then "upstream must list full commit SHAs" else empty end),
       (if ((.lines // {}) | length) == 0 then "no lines" else empty end),
+      ((.lines // {}) as $lines | [$doc[0].statements[].products[]?.subcomponents[]?."@id" | capture("^pkg:apk/wolfi/(?<p>[^@]+)@").p]
+        | unique[] | select($lines[.] == null) | "\(.): a statement names this package, but no line does"),
       (.lines // {} | to_entries[] | .key as $pkg | .value as $l |
         (if ($l.status | IN("fixed", "affected", "not_affected")) | not then "\($pkg): unknown status \($l.status)" else empty end),
         (if $l.status == "fixed" and (($l.fix // []) | length) == 0 then "\($pkg): fixed without fix commits" else empty end),

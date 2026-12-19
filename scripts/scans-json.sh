@@ -8,7 +8,10 @@
 # Usage: scripts/scans-json.sh <records.json> <scan-dir> <release> [<vex.json>]
 #   <records.json>: the scan stage's records (scan_db, scan_db_trivy, and
 #   per image its name, digest, platforms and gate counts).
-#   <scan-dir>: <image>.<arch>.{grype,trivy}.json. Output goes to stdout.
+#   <scan-dir>: <image>.<arch>.{grype,trivy}.json, and
+#   <image>.<arch>.trivy-kev.json (the CVE ids of trivy's findings on the
+#   KEV list, from scripts/trivy-kev.sh) when the gate counted them.
+#   Output goes to stdout.
 #   <vex.json>: the release's VEX document (scripts/vex-merge.sh). A finding
 #   a statement covers (same vulnerability or alias, image repository, and
 #   package name and version) carries that statement's status as "vex".
@@ -60,9 +63,10 @@ grype_findings='[.matches[]? | {
   fixed_in: (.vulnerability.fix.versions // [])
 }] | sort_by(.id, .package.name)'
 
-trivy_findings='[.Results[]? as $r | $r.Vulnerabilities[]? | {
+trivy_findings='$kevs[0] as $kev | [.Results[]? as $r | $r.Vulnerabilities[]? | {
   id: .VulnerabilityID,
   severity: ((.Severity // "unknown") | ascii_downcase),
+  kev: (.VulnerabilityID as $i | $kev | index([$i]) != null),
   package: {name: .PkgName, version: .InstalledVersion, type: $r.Type, purl: (.PkgIdentifier.PURL // null)},
   status: (if (.Status // "") == "" then "unknown" else .Status end),
   fixed_in: ((.FixedVersion // "") | split(", ") | map(select(. != "")))
@@ -76,10 +80,13 @@ while read -r name digest; do
     g="$SCAN_DIR/${name}.${arch}.grype.json"
     t="$SCAN_DIR/${name}.${arch}.trivy.json"
     [ -f "$g" ] && [ -f "$t" ] || { echo "scans-json: scan records for $name/$arch missing" >&2; exit 1; }
+    k="$SCAN_DIR/${name}.${arch}.trivy-kev.json"
+    if [ -f "$k" ]; then jq -c . "$k" > "$work/kev.json" || { echo "scans-json: $k is not valid JSON" >&2; exit 1; }
+    else echo '[]' > "$work/kev.json"; fi
     [ -n "$grype_version" ] || grype_version=$(jq -r '.descriptor.version // "unknown"' "$g")
     [ -n "$trivy_version" ] || trivy_version=$(jq -r '.Trivy.Version // "unknown"' "$t")
     gf=$(jq -c "$grype_findings" "$g")
-    tf=$(jq -c "$trivy_findings" "$t")
+    tf=$(jq -c --slurpfile kevs "$work/kev.json" "$trivy_findings" "$t")
     # The findings must add up to the counts the gate recorded.
     for s in grype:"$gf" trivy:"$tf"; do
       tool=${s%%:*} found=${s#*:}
@@ -88,6 +95,10 @@ while read -r name digest; do
          | [scan("(critical|high|medium|low|negligible|unknown)=([0-9]+)") | .[1] | tonumber] | add' "$IMAGES_JSON")
       got=$(jq 'length' <<<"$found")
       [ "$want" = "$got" ] || { echo "scans-json: $name/$arch $tool lists $got findings, the gate counted $want" >&2; exit 1; }
+      want=$(jq -r --arg n "$name" --arg a "$arch" --arg k "vulns_$tool" \
+        '.images[] | select(.name == $n) | .platforms[] | select(.arch == $a) | .[$k] | [scan("kev=([0-9]+)") | .[0] | tonumber] | add // 0' "$IMAGES_JSON")
+      got=$(jq '[.[] | select(.kev)] | length' <<<"$found")
+      [ "$want" = "$got" ] || { echo "scans-json: $name/$arch $tool marks $got findings known-exploited, the gate counted $want" >&2; exit 1; }
     done
     repo=$name; [ ! -f "$IMAGES_DIR/$name/repo" ] || repo=$(tr -d '[:space:]' < "$IMAGES_DIR/$name/repo")
     jq -c --arg repo "$repo" --arg registry "$REGISTRY_REPO" --slurpfile vexes "$work/vex.json" "$with_vex" <<<"$gf" > "$work/g.json"
