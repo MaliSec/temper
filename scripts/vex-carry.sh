@@ -39,6 +39,8 @@ trap 'rm -rf "$work"' EXIT
 
 # Per project: the repository fetched, the repositories a Wolfi recipe may
 # build it from, and how its commit messages name an issue (<n>: its number).
+# An issue that is the vulnerability itself (glibc filed no bug) is searched
+# for as the CVE id, which glibc's fix commits name.
 declare -A source_of=(
   [cpython]=https://github.com/python/cpython
   [glibc]=https://sourceware.org/git/glibc.git
@@ -161,7 +163,8 @@ for ev in vex/evidence/*.json; do
   issue=$(jq -r .issue "$ev")
   project=$(jq -r .project "$ev")
   [ -n "${source_of[$project]:-}" ] || { review+=("$cve: unknown project $project"); continue; }
-  grep_issue=${issue_re[$project]//<n>/${issue#*-}}
+  if [ "$issue" = "$cve" ]; then grep_issue="$cve([^0-9]|$)"
+  else grep_issue=${issue_re[$project]//<n>/${issue#*-}}; fi
   mapfile -t upstream < <(jq -r '.upstream[]' "$ev")
   changed=false
   while IFS=$'\t' read -r pkg status fixes; do
