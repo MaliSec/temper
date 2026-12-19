@@ -196,8 +196,10 @@ scan_images() {
       tsev() { jq "[.Results[]?.Vulnerabilities[]? | select((.Severity // \"UNKNOWN\") == \"$1\")] | length" "$base.trivy.json"; }
       tcrit=$(tsev CRITICAL)
       # Trivy's results do not mark known-exploited findings; trivy-kev.sh
-      # looks its CVEs up in grype's database.
-      tkev=$(GRYPE="$GRYPE" SCANNER_CONFIG="$SCANNER_CONFIG" "$TEMPER_HOME/scripts/trivy-kev.sh" "$base.trivy.json") \
+      # looks its CVEs up in grype's database, and lists the ones it found
+      # for scans-json.sh.
+      tkev=$(GRYPE="$GRYPE" SCANNER_CONFIG="$SCANNER_CONFIG" KEV_OUT="$base.trivy-kev.json" \
+        "$TEMPER_HOME/scripts/trivy-kev.sh" "$base.trivy.json") \
         || { echo "trivy KEV lookup failed: $name/$arch — failing the cut" >&2; exit 1; }
       vulns_trivy="critical=${tcrit} high=$(tsev HIGH) medium=$(tsev MEDIUM) low=$(tsev LOW) unknown=$(tsev UNKNOWN) kev=${tkev}"
       echo "        trivy: ${vulns_trivy}"

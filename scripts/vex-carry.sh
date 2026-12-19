@@ -225,16 +225,17 @@ if [ -n "$verify_base" ]; then
     while IFS= read -r pkg; do
       line=$(jq -c --arg p "$pkg" '.lines[$p] // empty' "$ev")
       read -ra fix <<<"$(jq -r '(.fix // []) | join(" ")' <<<"${line:-null}")"
-      # Each (status, version) the statements give this package, new since the base.
-      while IFS=$'\t' read -r status ver; do
-        jq -e --arg st "$status" --arg s "pkg:apk/wolfi/$pkg@$ver" \
-          'any(.statements[]; .status == $st and any(.products[]?.subcomponents[]?; ."@id" == $s))' <<<"$base_doc" >/dev/null && continue
+      # Each (status, product, version) the statements give this package, new since the base.
+      while IFS=$'\t' read -r status product ver; do
+        jq -e --arg st "$status" --arg p "$product" --arg s "pkg:apk/wolfi/$pkg@$ver" \
+          'any(.statements[]; .status == $st and any(.products[]?; ."@id" == $p and any(.subcomponents[]?; ."@id" == $s)))' <<<"$base_doc" >/dev/null && continue
         [ "$status" = fixed ] || [ "$status" = affected ] || continue
         checked=$((checked + 1))
-        [ -n "$line" ] || { bad+=("$cve: $pkg $ver ($status): its evidence has no line for $pkg"); continue; }
-        judge "$status" "$pkg" "$ver" || bad+=("$cve: $pkg $ver ($status): $reason")
-      done < <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '[.statements[] | .status as $s | .products[]?.subcomponents[]?
-        | ."@id" | select(startswith($pk)) | [$s, ltrimstr($pk)]] | unique[] | @tsv' "$doc")
+        repo=${product#pkg:oci/}; repo=${repo%%\?*}
+        [ -n "$line" ] || { bad+=("$cve: $repo $pkg $ver ($status): its evidence has no line for $pkg"); continue; }
+        judge "$status" "$pkg" "$ver" || bad+=("$cve: $repo $pkg $ver ($status): $reason")
+      done < <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '[.statements[] | .status as $s | .products[]? | ."@id" as $p | .subcomponents[]?
+        | ."@id" | select(startswith($pk)) | [$s, $p, ltrimstr($pk)]] | unique[] | @tsv' "$doc")
     done < <(jq -r '[.statements[].products[]?.subcomponents[]?."@id" | capture("^pkg:apk/wolfi/(?<p>[^@]+)@").p] | unique[]' "$doc")
   done
   echo "vex-carry --verify $verify_base: $checked new fixed or affected statement(s) checked against their source, ${#bad[@]} that do not hold"

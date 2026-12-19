@@ -671,6 +671,15 @@ if out=$(IMAGES_DIR="$sj/images" ./scripts/scans-json.sh "$sj/records.json" "$sj
         = '[["CVE-1:fixed","CVE-2:-"],["CVE-1:fixed"]]' ]; then
   ok "scans-json marks a finding with the statement for its vulnerability, image and exact package version"
 else fail "scans-json applied VEX statements to the wrong findings"; fi
+sed -i 's/"vulns_trivy": "critical=0 high=0 medium=1 low=0 unknown=0"/"vulns_trivy": "critical=0 high=0 medium=1 low=0 unknown=0 kev=1"/' "$sj/records.json"
+expect_fail "scans-json refuses a trivy KEV count its findings do not show" \
+  ./scripts/scans-json.sh "$sj/records.json" "$sj/scan" 2026.01.01
+echo '["CVE-1"]' > "$sj/scan/app.amd64.trivy-kev.json"
+if out=$(./scripts/scans-json.sh "$sj/records.json" "$sj/scan" 2026.01.01 2>/dev/null) \
+   && [ "$(jq -c '[.images.app.platforms.amd64.trivy[] | .id + ":" + (.kev | tostring)]' <<<"$out")" = '["CVE-1:true"]' ]; then
+  ok "scans-json marks each trivy finding on the KEV list"
+else fail "scans-json does not mark trivy's known-exploited findings"; fi
+sed -i 's/ kev=1"/"/' "$sj/records.json"; rm -f "$sj/scan/app.amd64.trivy-kev.json"
 head -c 200000 /dev/zero | tr '\0' x > "$sj/notes.txt"
 jq -c --rawfile n "$sj/notes.txt" '.statements[0].status_notes = $n' "$sj/vex.json" > "$sj/vex-large.json"
 if out=$(IMAGES_DIR="$sj/images" ./scripts/scans-json.sh "$sj/records.json" "$sj/scan" 2026.01.01 "$sj/vex-large.json" 2>/dev/null) \
@@ -720,10 +729,18 @@ jq -n '{Results: [{Vulnerabilities: [{VulnerabilityID: "GHSA-xxxx-yyyy-zzzz", Pk
 [ "$(STUB_CALLED="$tk/called" GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/none.json" 2>/dev/null)" = 0 ] && [ ! -e "$tk/called" ] \
   && ok "trivy-kev reports 0, without a lookup, for findings with no CVE id" || fail "trivy-kev mishandles findings with no CVE id"
 expect_fail "trivy-kev fails when grype's database cannot be searched" env STUB_FAIL=1 GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/hit.json"
+[ "$(KEV_OUT="$tk/kev.json" GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/hit.json" 2>/dev/null)" = 2 ] \
+  && [ "$(jq -c . "$tk/kev.json")" = '["CVE-2021-44228"]' ] \
+  && ok "trivy-kev lists the known-exploited CVE ids for the scan report" || fail "trivy-kev did not list the known-exploited CVE ids"
+jq '.Results[0].Vulnerabilities += [{VulnerabilityID: 7, PkgName: "c", InstalledVersion: "1"}, {PkgName: "d", InstalledVersion: "1"}]' "$tk/hit.json" > "$tk/odd.json"
+[ "$(GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/odd.json" 2>/dev/null)" = 2 ] \
+  && ok "trivy-kev still counts a report's CVEs when other findings have no string id" \
+  || fail "trivy-kev fails on findings without a string id"
 echo '{"Results": [' > "$tk/bad.json"
 expect_fail "trivy-kev fails on a report it cannot read" env GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/bad.json"
 expect_fail "trivy-kev fails on a missing report" env GRYPE="$tk/grype" ./scripts/trivy-kev.sh "$tk/no-such.json"
 grep -q 'kev_total=$(( kev_total + kev + tkev ))' scripts/cut-registry.sh && grep -q 'trivy-kev.sh' scripts/cut-registry.sh \
+  && grep -qF 'KEV_OUT="$base.trivy-kev.json"' scripts/cut-registry.sh \
   && ok "the gate counts known-exploited findings from trivy as well as grype" \
   || fail "the gate counts known-exploited findings from grype only"
 grep -q 'SCAN_DB_MAX_AGE' scripts/cut-registry.sh && grep -q 'failing the cut (ALLOW_STALE_DB=1 overrides)' scripts/cut-registry.sh \
@@ -972,20 +989,33 @@ out=$(verify_case fixed "$in_src") && grep -qF '1 new fixed or affected statemen
   && ok "--verify accepts a new fixed statement whose fix commit is in the source of that version" \
   || fail "--verify refused a fixed statement whose fix is in its source: $out"
 out=$(verify_case fixed "$not_in_src") && rc=0 || rc=$?
-[ "$rc" = 1 ] && grep -qF -- '- CVE-1: glibc-2.44 2.44-r4 (fixed): ' <<<"$out" \
+[ "$rc" = 1 ] && grep -qF -- '- CVE-1: app glibc-2.44 2.44-r4 (fixed): ' <<<"$out" \
   && ok "--verify refuses a new fixed statement whose fix commit is not in the source of that version" \
   || fail "--verify accepted a fixed statement whose fix is not in its source (exit $rc): $out"
 out=$(verify_case affected "$not_in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
   && ok "--verify accepts a new affected statement whose source has none of its fix commits" \
   || fail "--verify refused an affected statement whose source has no fix: $out"
 out=$(verify_case affected "$in_src") && rc=0 || rc=$?
-[ "$rc" = 1 ] && grep -qF -- "- CVE-1: glibc-2.44 2.44-r4 (affected): " <<<"$out" && grep -qF "${in_src:0:8}" <<<"$out" \
+[ "$rc" = 1 ] && grep -qF -- "- CVE-1: app glibc-2.44 2.44-r4 (affected): " <<<"$out" && grep -qF "${in_src:0:8}" <<<"$out" \
   && ok "--verify refuses a new affected statement whose source has one of its line's fix commits" \
   || fail "--verify accepted an affected statement whose source has its fix (exit $rc): $out"
 out=$(verify_case fixed "$in_src" glibc-2.44-dev) && rc=0 || rc=$?
-[ "$rc" = 1 ] && grep -qF -- '- CVE-1: glibc-2.44-dev 2.44-r4 (fixed): its evidence has no line for glibc-2.44-dev' <<<"$out" \
+[ "$rc" = 1 ] && grep -qF -- '- CVE-1: app glibc-2.44-dev 2.44-r4 (fixed): its evidence has no line for glibc-2.44-dev' <<<"$out" \
   && ok "--verify refuses a new statement for a package its evidence has no line for" \
   || fail "--verify accepted a statement for a package without evidence (exit $rc): $out"
+# A product added beside one the base already had, for the same version and status, is checked too.
+carry_case fixed '["r1"]' >/dev/null || true
+jq --arg f "$not_in_src" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"; mv "$TMP/vev.json" "$cp_/vex/evidence/CVE-1.json"
+git -C "$cp_" add -A; git -C "$cp_" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m base
+vbase=$(git -C "$cp_" rev-parse HEAD)
+jq '.statements[0].products += [.statements[0].products[0] | ."@id" = "pkg:oci/other?repository_url=ghcr.io/malisec/temper/other"]' "$cp_/vex/CVE-1.json" > "$TMP/vdoc.json"
+mv "$TMP/vdoc.json" "$cp_/vex/CVE-1.json"
+out=$(RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" \
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$vg.insteadOf" GIT_CONFIG_VALUE_0=https://sourceware.org/git/glibc.git \
+  ./scripts/vex-carry.sh --verify "$vbase" 2>&1) && rc=0 || rc=$?
+[ "$rc" != 0 ] && grep -qF -- '- CVE-1: other glibc-2.44 2.44-r1 (fixed): ' <<<"$out" \
+  && ok "--verify checks a new product's statement even when another product already had it" \
+  || fail "--verify skipped a new product's statement that another product already had (exit $rc): $out"
 grep -qF './scripts/vex-carry.sh --verify "$BASE"' .github/workflows/temper-build.yml \
   && ok "pull requests check new VEX statements against their source" \
   || fail "pull requests do not check new VEX statements against their source"
