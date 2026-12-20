@@ -97,6 +97,8 @@ for ev in vex/evidence/*.json; do
       esac
       if [ -z "$stated" ]; then
         echo "note $cve in $name: no statement for $pkg $ver; the check shows it $got"
+      elif [ "$stated" = under_investigation ]; then
+        echo "note $cve in $name: $pkg $ver is under investigation; the check shows it $got"
       elif [ "$stated" != affected ] && [ "$got" = vulnerable ]; then
         echo "FAIL $cve in $name: the statement for $pkg $ver says $stated; the check shows it vulnerable"
         fails=$((fails + 1))

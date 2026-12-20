@@ -85,9 +85,10 @@ Each step must pass before the next runs:
 build ──► policy check ──► vulnerability scan ──► push by digest ──► sign + attest ──► verify ──► tag ──► release manifest
 ```
 
-- **Scan before publish.** A critical or known-exploited finding stops the
-  release. Images are pushed by digest and get their tags only after they
-  verify.
+- **Scan before publish.** A critical or known-exploited finding from
+  either scanner stops the release, and so does a scanner database more
+  than five days old. Images are pushed by digest and get their tags only
+  after they verify.
 - **Signed and attested.** Each image carries a signature, an SPDX SBOM and
   SLSA Build Level 3 provenance tying its digest to the source commit, which
   pins the lockfiles.

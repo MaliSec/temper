@@ -29,6 +29,10 @@
 #   COSIGN_PRIVATE_KEY    key mode: path to the cosign private key (.key)
 #   COSIGN_PASSWORD       key mode: required if the key is encrypted
 #   GATE_VULNS            fail the cut on criticals or known-exploited findings (default: true)
+#   SCAN_DB_MAX_AGE       with the gate on, fail the cut when either scanner's
+#                         database is older than this many days, or its age is
+#                         unknown (default: 5)
+#   ALLOW_STALE_DB=1      record a stale database in the manifest instead of failing
 #   TAR_DIR               image tars from build.sh (default: dist)
 #   CERT_IDENTITY_REGEXP, CERT_OIDC_ISSUER
 #                         finalize: passed through to verify-build.sh
@@ -59,6 +63,9 @@ GRYPE=${GRYPE:-grype}
 TRIVY=${TRIVY:-trivy}
 SCANNER_CONFIG="$TEMPER_HOME/scripts/scanners.yaml"
 GATE_VULNS=${GATE_VULNS:-true}
+SCAN_DB_MAX_AGE=${SCAN_DB_MAX_AGE:-5}
+[[ "$SCAN_DB_MAX_AGE" =~ ^[0-9]+$ ]] || { echo "SCAN_DB_MAX_AGE must be a number of days, got: $SCAN_DB_MAX_AGE" >&2; exit 1; }
+SCAN_DB_MAX_AGE=$(( 10#$SCAN_DB_MAX_AGE ))
 CUT_DIR="${OUT_DIR}/registry-cut/${DATE}"
 IMAGES_JSON="${CUT_DIR}/images.json"
 export CERT_IDENTITY_REGEXP CERT_OIDC_ISSUER
@@ -119,39 +126,55 @@ scan_images() {
   OUT_DIR="$TAR_DIR" "$TEMPER_HOME/scripts/check-stig.sh"
 
   # Both scanners write a full JSON record per image to $CUT_DIR/scan/. The
-  # gate fails on criticals from either scanner and on known-exploited
-  # findings.
+  # gate fails on criticals and on known-exploited findings from either
+  # scanner, and does not run on a stale database.
   echo "==> stage 3: vulnerability scan (pre-publish, trivy + grype)"
   # DB freshness is read from the local cache; the workflow refreshes it
   # before this script runs.
   TRIVY_DB_NOTE="trivy DB metadata not found (results recorded, freshness unknown)"
-  TRIVY_DB_AGE=unknown
+  TRIVY_DB_AGE=unknown TRIVY_DB_SECS=unknown
   trivy_cache="${XDG_CACHE_HOME:-$HOME/.cache}/trivy/db"
   if [ -f "$trivy_cache/metadata.json" ]; then
     TRIVY_DB_BUILT=$(sed -n 's/.*"UpdatedAt": *"\([^"]*\)".*/\1/p' "$trivy_cache/metadata.json" | head -1)
     TRIVY_DB_VERSION=$(sed -n 's/.*"Version": *\([0-9]*\).*/\1/p' "$trivy_cache/metadata.json" | head -1)
     [ -n "$TRIVY_DB_BUILT" ] || TRIVY_DB_BUILT=unknown
     # GNU date rejects trivy's fractional seconds ("...44.233Z"); strip them.
-    TRIVY_DB_AGE=$(( ( $(date -u +%s) - $(date -u -d "$(echo "$TRIVY_DB_BUILT" | sed 's/\.[0-9]*Z$/Z/')" +%s 2>/dev/null || echo 0) ) / 86400 ))
+    TRIVY_DB_SECS=$(( $(date -u +%s) - $(date -u -d "$(echo "$TRIVY_DB_BUILT" | sed 's/\.[0-9]*Z$/Z/')" +%s 2>/dev/null || echo 0) ))
+    TRIVY_DB_AGE=$(( TRIVY_DB_SECS / 86400 ))
     TRIVY_DB_NOTE="trivy DB built ${TRIVY_DB_BUILT}, schema ${TRIVY_DB_VERSION:-unknown}, age ${TRIVY_DB_AGE}d"
   fi
   echo "    $TRIVY_DB_NOTE"
-  if [ "$TRIVY_DB_AGE" != "unknown" ] && [ "$TRIVY_DB_AGE" -gt 5 ]; then
-    echo "    WARNING: trivy DB is stale (>5d) — scan results may be incomplete" >&2
-  fi
 
+  # Grype checks its database's age too (120 hours by default), in its
+  # status and its scans: give it the same limit, and none under
+  # ALLOW_STALE_DB=1.
+  export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"
+  [ "${ALLOW_STALE_DB:-}" != 1 ] || export GRYPE_DB_VALIDATE_AGE=false
   DB_NOTE="grype DB status unavailable (results recorded, freshness unknown)"
-  DB_AGE="unknown"
+  DB_AGE="unknown" DB_SECS=unknown
   if db_status=$("$GRYPE" db status -c "$SCANNER_CONFIG" -o json 2>/dev/null) && [ "$(jq -r '.valid' <<<"$db_status")" = "true" ]; then
     DB_BUILT=$(jq -r '.built // "unknown"' <<<"$db_status")
     DB_VERSION=$(jq -r '.schemaVersion // "unknown"' <<<"$db_status")
-    DB_AGE=$(( ( $(date -u +%s) - $(date -u -d "$DB_BUILT" +%s 2>/dev/null || echo 0) ) / 86400 ))
+    DB_SECS=$(( $(date -u +%s) - $(date -u -d "$DB_BUILT" +%s 2>/dev/null || echo 0) ))
+    DB_AGE=$(( DB_SECS / 86400 ))
     DB_NOTE="grype DB built ${DB_BUILT}, schema ${DB_VERSION}, age ${DB_AGE}d"
   fi
   echo "    $DB_NOTE"
-  if [ "$DB_AGE" != "unknown" ] && [ "$DB_AGE" -gt 5 ]; then
-    echo "    WARNING: grype DB is stale (>5d) — scan results may be incomplete" >&2
-  fi
+  # A stale database passes findings published since it was built, so the
+  # gate does not run on one. ALLOW_STALE_DB=1 cuts anyway; the manifest
+  # records each database's age either way.
+  # The limit is in whole days, against the unrounded age.
+  for db in "trivy $TRIVY_DB_SECS $TRIVY_DB_AGE" "grype $DB_SECS $DB_AGE"; do
+    read -r tool secs age <<<"$db"
+    [ "$secs" != unknown ] && [ "$secs" -le $(( SCAN_DB_MAX_AGE * 86400 )) ] && continue
+    msg="$tool DB age is $age (days, rounded down); the limit is $SCAN_DB_MAX_AGE"
+    if [ "$GATE_VULNS" != "true" ] || [ "${ALLOW_STALE_DB:-}" = 1 ]; then
+      echo "    WARNING: $msg — scan results may be incomplete" >&2
+    else
+      echo "$msg — failing the cut (ALLOW_STALE_DB=1 overrides)" >&2
+      exit 1
+    fi
+  done
 
   # Each image goes to a local staging registry as a multi-arch index, and
   # is scanned and SBOM'd there per platform; nothing is public yet.
@@ -178,7 +201,13 @@ scan_images() {
         || { echo "trivy scan failed: $name/$arch — failing the cut (unscannable is not a pass)" >&2; tail -5 "$base.trivy.stderr" >&2; exit 1; }
       tsev() { jq "[.Results[]?.Vulnerabilities[]? | select((.Severity // \"UNKNOWN\") == \"$1\")] | length" "$base.trivy.json"; }
       tcrit=$(tsev CRITICAL)
-      vulns_trivy="critical=${tcrit} high=$(tsev HIGH) medium=$(tsev MEDIUM) low=$(tsev LOW) unknown=$(tsev UNKNOWN)"
+      # Trivy's results do not mark known-exploited findings; trivy-kev.sh
+      # looks its CVEs up in grype's database, and lists the ones it found
+      # for scans-json.sh.
+      tkev=$(GRYPE="$GRYPE" SCANNER_CONFIG="$SCANNER_CONFIG" KEV_OUT="$base.trivy-kev.json" \
+        "$TEMPER_HOME/scripts/trivy-kev.sh" "$base.trivy.json") \
+        || { echo "trivy KEV lookup failed: $name/$arch — failing the cut" >&2; exit 1; }
+      vulns_trivy="critical=${tcrit} high=$(tsev HIGH) medium=$(tsev MEDIUM) low=$(tsev LOW) unknown=$(tsev UNKNOWN) kev=${tkev}"
       echo "        trivy: ${vulns_trivy}"
       GRYPE_REGISTRY_INSECURE_USE_HTTP=true "$GRYPE" "registry:$staged" -c "$SCANNER_CONFIG" --platform "linux/$arch" -o json \
         > "$base.grype.json" 2>/dev/null \
@@ -191,7 +220,7 @@ scan_images() {
       vulns_grype="critical=${crit} high=$(gsev High) medium=$(gsev Medium) low=$(gsev Low) negligible=$(gsev Negligible) unknown=$(gsev Unknown) kev=${kev}"
       echo "        grype: ${vulns_grype}"
       crit_total=$(( crit_total + tcrit + crit ))
-      kev_total=$(( kev_total + kev ))
+      kev_total=$(( kev_total + kev + tkev ))
       SYFT_REGISTRY_INSECURE_USE_HTTP=true "$SYFT" "registry:$staged" -c "$SCANNER_CONFIG" --platform "linux/$arch" -o spdx-json \
         > "$CUT_DIR/sbom/${name}.${arch}.spdx.json" 2>/dev/null \
         || { echo "syft failed: $name/$arch" >&2; exit 1; }
@@ -201,7 +230,7 @@ scan_images() {
     [ ${#plats[@]} -gt 0 ] || { echo "$name: staged index lists no platforms" >&2; exit 1; }
     stig=$(stig_summary "$name")
     if [ "$GATE_VULNS" = "true" ] && { [ "$crit_total" != "0" ] || [ "$kev_total" != "0" ]; }; then
-      echo "GATE: $name has ${crit_total} criticals (trivy + grype) and ${kev_total} known-exploited findings (grype) across its platforms — failing the cut BEFORE publish" >&2
+      echo "GATE: $name has ${crit_total} criticals (trivy + grype) and ${kev_total} known-exploited findings (trivy + grype) across its platforms — failing the cut BEFORE publish" >&2
       echo "      fix forward: repin the affected packages and rebuild; do not publish" >&2
       exit 1
     fi
