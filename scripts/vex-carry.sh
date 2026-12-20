@@ -190,13 +190,26 @@ judge() {
   fetch "$project" "$src" || { reason="cannot fetch $project ${src:0:8}"; return 2; }
   case "$status" in
     fixed)
+      # A fix commit counts when it is in the source and its message names the issue.
+      unnamed=""
       for f in "${fix[@]}"; do
-        if ancestor "$project" "$f" "$src" || printf '%s\n' "${picked[@]}" | grep -qx "$f"; then return 0; fi
+        ancestor "$project" "$f" "$src" || printf '%s\n' "${picked[@]}" | grep -qx "$f" || continue
+        msg=$(git -C "$work/$project" log -1 --format=%B "$f" 2>/dev/null) \
+          || { fetch "$project" "$f" && msg=$(git -C "$work/$project" log -1 --format=%B "$f"); } \
+          || { reason="cannot read $project ${f:0:8}"; return 2; }
+        grep -qiE "$grep_issue" <<<"$msg" && return 0
+        unnamed+="${f:0:8} "
       done
-      reason="Wolfi's recipe (wolfi-dev/os ${wolfi:0:8}) builds $project ${src:0:8}, which has no recorded fix commit, and cherry-picks none"
+      if [ -n "$unnamed" ]; then
+        reason="$project ${src:0:8} (wolfi-dev/os ${wolfi:0:8}) has fix commit(s) ${unnamed% } whose message does not name $issue"
+      else
+        reason="Wolfi's recipe (wolfi-dev/os ${wolfi:0:8}) builds $project ${src:0:8}, which has no recorded fix commit, and cherry-picks none"
+      fi
       return 1 ;;
     affected)
-      hit=$(git -C "$work/$project" log --format=%h -i -E --grep="$grep_issue" "$src" | head -3 | tr '\n' ' ')
+      hit=$(git -C "$work/$project" log -n 3 --format=%h -i -E --grep="$grep_issue" "$src") \
+        || { reason="cannot read the history of $project ${src:0:8}"; return 2; }
+      hit=$(printf '%s' "$hit" | tr '\n' ' ')
       for f in "${upstream[@]}" "${fix[@]}"; do
         if ancestor "$project" "$f" "$src"; then hit+="${f:0:8} "
         elif printf '%s\n' "${picked[@]}" | grep -qx "$f"; then hit+="cherry-pick ${f:0:8} "; fi
@@ -217,6 +230,10 @@ if [ -n "$verify_base" ]; then
     issue=$(jq -r .issue "$ev")
     project=$(jq -r .project "$ev")
     [ -n "${source_of[$project]:-}" ] || { bad+=("$cve: unknown project $project"); continue; }
+    # Read once and checked: a read failure inside the loops below would end them early.
+    rows=$(jq -r '[.statements[] | .status as $s | .products[]? | ."@id" as $p | .subcomponents[]? | ."@id"
+      | capture("^pkg:apk/wolfi/(?<pkg>[^@]+)@(?<ver>.+)$") | [.pkg, $s, $p, .ver]] | unique[] | @tsv' "$doc" 2>/dev/null) \
+      || { bad+=("$cve: cannot read $doc"); continue; }
     if [ "$issue" = "$cve" ]; then grep_issue="$cve([^0-9]|$)"
     else grep_issue=${issue_re[$project]//<n>/${issue#*-}}; fi
     mapfile -t upstream < <(jq -r '.upstream[]' "$ev")
@@ -234,9 +251,8 @@ if [ -n "$verify_base" ]; then
         repo=${product#pkg:oci/}; repo=${repo%%\?*}
         [ -n "$line" ] || { bad+=("$cve: $repo $pkg $ver ($status): its evidence has no line for $pkg"); continue; }
         judge "$status" "$pkg" "$ver" || bad+=("$cve: $repo $pkg $ver ($status): $reason")
-      done < <(jq -r --arg pk "pkg:apk/wolfi/$pkg@" '[.statements[] | .status as $s | .products[]? | ."@id" as $p | .subcomponents[]?
-        | ."@id" | select(startswith($pk)) | [$s, $p, ltrimstr($pk)]] | unique[] | @tsv' "$doc")
-    done < <(jq -r '[.statements[].products[]?.subcomponents[]?."@id" | capture("^pkg:apk/wolfi/(?<p>[^@]+)@").p] | unique[]' "$doc")
+      done < <(awk -F'\t' -v p="$pkg" '$1 == p {print $2 "\t" $3 "\t" $4}' <<<"$rows")
+    done < <(cut -f1 <<<"$rows" | sort -u)
   done
   echo "vex-carry --verify $verify_base: $checked new fixed or affected statement(s) checked against their source, ${#bad[@]} that do not hold"
   if [ "${#bad[@]}" -gt 0 ]; then printf -- '- %s\n' "${bad[@]}"; exit 1; fi

@@ -65,6 +65,7 @@ SCANNER_CONFIG="$TEMPER_HOME/scripts/scanners.yaml"
 GATE_VULNS=${GATE_VULNS:-true}
 SCAN_DB_MAX_AGE=${SCAN_DB_MAX_AGE:-5}
 [[ "$SCAN_DB_MAX_AGE" =~ ^[0-9]+$ ]] || { echo "SCAN_DB_MAX_AGE must be a number of days, got: $SCAN_DB_MAX_AGE" >&2; exit 1; }
+SCAN_DB_MAX_AGE=$(( 10#$SCAN_DB_MAX_AGE ))
 CUT_DIR="${OUT_DIR}/registry-cut/${DATE}"
 IMAGES_JSON="${CUT_DIR}/images.json"
 export CERT_IDENTITY_REGEXP CERT_OIDC_ISSUER
@@ -169,6 +170,10 @@ scan_images() {
       exit 1
     fi
   done
+  # Grype checks its database's age too (120 hours by default): give it the
+  # same limit, and none where a stale database is allowed above.
+  export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"
+  if [ "$GATE_VULNS" != "true" ] || [ "${ALLOW_STALE_DB:-}" = 1 ]; then export GRYPE_DB_VALIDATE_AGE=false; fi
 
   # Each image goes to a local staging registry as a multi-arch index, and
   # is scanned and SBOM'd there per platform; nothing is public yet.

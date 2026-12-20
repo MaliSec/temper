@@ -745,6 +745,11 @@ grep -q 'kev_total=$(( kev_total + kev + tkev ))' scripts/cut-registry.sh && gre
   || fail "the gate counts known-exploited findings from grype only"
 grep -q 'SCAN_DB_MAX_AGE' scripts/cut-registry.sh && grep -q 'failing the cut (ALLOW_STALE_DB=1 overrides)' scripts/cut-registry.sh \
   && ok "the gate fails on a scanner database past its age limit" || fail "the gate only warns on a stale scanner database"
+grep -qF 'SCAN_DB_MAX_AGE=$(( 10#$SCAN_DB_MAX_AGE ))' scripts/cut-registry.sh \
+  && grep -qF 'export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"' scripts/cut-registry.sh \
+  && grep -qF 'export GRYPE_DB_VALIDATE_AGE=false' scripts/cut-registry.sh \
+  && ok "grype's own database age check uses the gate's limit (read as decimal), and is off where a stale one is allowed" \
+  || fail "grype's database age check does not follow the gate's limit"
 grep -qF '[ "$secs" -le $(( SCAN_DB_MAX_AGE * 86400 )) ]' scripts/cut-registry.sh \
   && ok "the age limit is checked against the unrounded age" || fail "the age limit is checked against whole days"
 expect_fail "a SCAN_DB_MAX_AGE that is not a number fails" env SCAN_DB_MAX_AGE=five ./scripts/cut-registry.sh scan
@@ -800,6 +805,19 @@ jq -n --argjson p "$p" --argjson q "$q" '{"@context": "https://openvex.dev/ns/v0
 expect_fail "vex-check refuses a missing vex directory" ./scripts/vex-check.sh "$TMP/no-such-vex" images
 mv "$vx/evidence/CVE-1.json" "$TMP/CVE-1.evidence.json"
 expect_fail "vex-check refuses statements without evidence" ./scripts/vex-check.sh "$vx" images
+jq '.statements |= map(del(.action_statement) | .status = "under_investigation" | .status_notes = "x")' "$vx/CVE-1.json" > "$TMP/ui.json"
+cp "$vx/CVE-1.json" "$TMP/CVE-1.saved.json"; mv "$TMP/ui.json" "$vx/CVE-1.json"
+./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 \
+  && ok "vex-check accepts under_investigation statements without evidence" \
+  || fail "vex-check requires evidence for under_investigation statements"
+mv "$TMP/CVE-1.evidence.json" "$vx/evidence/CVE-1.json"
+jq '.statements[1] |= (del(.action_statement) | .status = "under_investigation" | .status_notes = "x")' "$TMP/CVE-1.saved.json" > "$vx/CVE-1.json"
+./scripts/vex-check.sh "$vx" images >/dev/null 2>&1 \
+  && ok "vex-check compares evidence with the statements that are not under_investigation" \
+  || fail "vex-check compares evidence with an under_investigation statement"
+mv "$vx/evidence/CVE-1.json" "$TMP/CVE-1.evidence.json"
+expect_fail "vex-check refuses a mix of statements without evidence" ./scripts/vex-check.sh "$vx" images
+mv "$TMP/CVE-1.saved.json" "$vx/CVE-1.json"
 mv "$TMP/CVE-1.evidence.json" "$vx/evidence/CVE-1.json"
 rm -f "$vx"/*.json; mkdir -p "$vx/evidence"
 vexdoc CVE-1.json "{\"vulnerability\": {\"name\": \"CVE-1\"}, \"products\": [$p], \"status\": \"affected\", \"action_statement\": \"x\"}"
@@ -962,7 +980,7 @@ carry_degraded "with a release tag not fetched, the carry still handles current 
 # source. The stub recipe builds the commit in a local glibc history; one
 # fix commit is in it and one is not.
 vg="$TMP/vglibc"; git init -q -b main "$vg"
-git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "fix the overflow"
+git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "fix the overflow (BZ #1)"
 in_src=$(git -C "$vg" rev-parse HEAD)
 git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m "later"
 src=$(git -C "$vg" rev-parse HEAD)
@@ -971,9 +989,13 @@ git -C "$vg" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q 
 not_in_src=$(git -C "$vg" rev-parse HEAD)
 git -C "$vg" checkout -q main
 printf 'package:\n  name: glibc-2.44\n  version: "2.44"\n  epoch: 4\npipeline:\n  - uses: git-checkout\n    with:\n      repository: https://sourceware.org/git/glibc.git\n      expected-commit: %s\n' "$src" > "$TMP/vrecipe.yaml"
+# Env: VISSUE (the evidence's issue, default bz-1, which the in-source fix
+# commit names), VLOGFAIL=1 (make git log fail, as a broken config does).
 verify_case() { # verify_case <status> <fix commit> [<package>]: --verify on a <status> statement for <package> (glibc-2.44) r4 added since the base
   local base
   carry_case "$1" '["r1"]' >/dev/null || true
+  jq --arg i "${VISSUE:-bz-1}" '.issue = $i' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"
+  mv "$TMP/vev.json" "$cp_/vex/evidence/CVE-1.json"
   git -C "$cp_" add -A; git -C "$cp_" -c user.name=t -c user.email=t@t -c commit.gpgSign=false commit -q --allow-empty -m base
   base=$(git -C "$cp_" rev-parse HEAD)
   jq --arg f "$2" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"
@@ -982,7 +1004,8 @@ verify_case() { # verify_case <status> <fix commit> [<package>]: --verify on a <
   mv "$TMP/vdoc.json" "$cp_/vex/CVE-1.json"
   # Run from this checkout: the base is resolved in the project's repository.
   RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" \
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$vg.insteadOf" GIT_CONFIG_VALUE_0=https://sourceware.org/git/glibc.git \
+    GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.$vg.insteadOf" GIT_CONFIG_VALUE_0=https://sourceware.org/git/glibc.git \
+    GIT_CONFIG_KEY_1=log.mailmap GIT_CONFIG_VALUE_1="$([ -n "${VLOGFAIL:-}" ] && echo invalid || echo false)" \
     ./scripts/vex-carry.sh --verify "$base" 2>&1
 }
 out=$(verify_case fixed "$in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
@@ -992,10 +1015,14 @@ out=$(verify_case fixed "$not_in_src") && rc=0 || rc=$?
 [ "$rc" = 1 ] && grep -qF -- '- CVE-1: app glibc-2.44 2.44-r4 (fixed): ' <<<"$out" \
   && ok "--verify refuses a new fixed statement whose fix commit is not in the source of that version" \
   || fail "--verify accepted a fixed statement whose fix is not in its source (exit $rc): $out"
-out=$(verify_case affected "$not_in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
+out=$(verify_case fixed "$src") && rc=0 || rc=$?
+[ "$rc" = 1 ] && grep -qF "fix commit(s) ${src:0:8} whose message does not name bz-1" <<<"$out" \
+  && ok "--verify refuses a new fixed statement whose fix commit is in the source but does not name the issue" \
+  || fail "--verify accepted a fix commit that does not name the issue (exit $rc): $out"
+out=$(VISSUE=bz-2 verify_case affected "$not_in_src") && grep -qF '1 new fixed or affected statement(s) checked against their source, 0 that do not hold' <<<"$out" \
   && ok "--verify accepts a new affected statement whose source has none of its fix commits" \
   || fail "--verify refused an affected statement whose source has no fix: $out"
-out=$(verify_case affected "$in_src") && rc=0 || rc=$?
+out=$(VISSUE=bz-2 verify_case affected "$in_src") && rc=0 || rc=$?
 [ "$rc" = 1 ] && grep -qF -- "- CVE-1: app glibc-2.44 2.44-r4 (affected): " <<<"$out" && grep -qF "${in_src:0:8}" <<<"$out" \
   && ok "--verify refuses a new affected statement whose source has one of its line's fix commits" \
   || fail "--verify accepted an affected statement whose source has its fix (exit $rc): $out"
@@ -1003,6 +1030,14 @@ out=$(verify_case fixed "$in_src" glibc-2.44-dev) && rc=0 || rc=$?
 [ "$rc" = 1 ] && grep -qF -- '- CVE-1: app glibc-2.44-dev 2.44-r4 (fixed): its evidence has no line for glibc-2.44-dev' <<<"$out" \
   && ok "--verify refuses a new statement for a package its evidence has no line for" \
   || fail "--verify accepted a statement for a package without evidence (exit $rc): $out"
+out=$(VISSUE=bz-2 VLOGFAIL=1 verify_case affected "$not_in_src") && rc=0 || rc=$?
+[ "$rc" = 1 ] && grep -qF 'cannot read the history of glibc' <<<"$out" \
+  && ok "--verify refuses an affected statement when the source's history cannot be read" \
+  || fail "--verify accepted an affected statement without reading its source's history (exit $rc): $out"
+echo '{"statements": [' > "$cp_/vex/CVE-1.json"
+out=$(RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh --verify HEAD 2>&1) && rc=0 || rc=$?
+[ "$rc" = 1 ] && grep -qF -- '- CVE-1: cannot read vex/CVE-1.json' <<<"$out" \
+  && ok "--verify fails on a statement file it cannot read" || fail "--verify passed an unreadable statement file (exit $rc): $out"
 # A product added beside one the base already had, for the same version and status, is checked too.
 carry_case fixed '["r1"]' >/dev/null || true
 jq --arg f "$not_in_src" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"; mv "$TMP/vev.json" "$cp_/vex/evidence/CVE-1.json"
