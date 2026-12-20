@@ -145,6 +145,11 @@ scan_images() {
   fi
   echo "    $TRIVY_DB_NOTE"
 
+  # Grype checks its database's age too (120 hours by default), in its
+  # status and its scans: give it the same limit, and none under
+  # ALLOW_STALE_DB=1.
+  export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"
+  [ "${ALLOW_STALE_DB:-}" != 1 ] || export GRYPE_DB_VALIDATE_AGE=false
   DB_NOTE="grype DB status unavailable (results recorded, freshness unknown)"
   DB_AGE="unknown" DB_SECS=unknown
   if db_status=$("$GRYPE" db status -c "$SCANNER_CONFIG" -o json 2>/dev/null) && [ "$(jq -r '.valid' <<<"$db_status")" = "true" ]; then
@@ -170,10 +175,6 @@ scan_images() {
       exit 1
     fi
   done
-  # Grype checks its database's age too (120 hours by default): give it the
-  # same limit, and none where a stale database is allowed above.
-  export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"
-  if [ "$GATE_VULNS" != "true" ] || [ "${ALLOW_STALE_DB:-}" = 1 ]; then export GRYPE_DB_VALIDATE_AGE=false; fi
 
   # Each image goes to a local staging registry as a multi-arch index, and
   # is scanned and SBOM'd there per platform; nothing is public yet.

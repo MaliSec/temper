@@ -231,6 +231,7 @@ if [ -n "$verify_base" ]; then
     project=$(jq -r .project "$ev")
     [ -n "${source_of[$project]:-}" ] || { bad+=("$cve: unknown project $project"); continue; }
     # Read once and checked: a read failure inside the loops below would end them early.
+    jq -e 'type == "object"' "$doc" >/dev/null 2>&1 || { bad+=("$cve: cannot read $doc"); continue; }
     rows=$(jq -r '[.statements[] | .status as $s | .products[]? | ."@id" as $p | .subcomponents[]? | ."@id"
       | capture("^pkg:apk/wolfi/(?<pkg>[^@]+)@(?<ver>.+)$") | [.pkg, $s, $p, .ver]] | unique[] | @tsv' "$doc" 2>/dev/null) \
       || { bad+=("$cve: cannot read $doc"); continue; }

@@ -747,8 +747,9 @@ grep -q 'SCAN_DB_MAX_AGE' scripts/cut-registry.sh && grep -q 'failing the cut (A
   && ok "the gate fails on a scanner database past its age limit" || fail "the gate only warns on a stale scanner database"
 grep -qF 'SCAN_DB_MAX_AGE=$(( 10#$SCAN_DB_MAX_AGE ))' scripts/cut-registry.sh \
   && grep -qF 'export GRYPE_DB_MAX_ALLOWED_BUILT_AGE="$(( SCAN_DB_MAX_AGE * 24 ))h"' scripts/cut-registry.sh \
-  && grep -qF 'export GRYPE_DB_VALIDATE_AGE=false' scripts/cut-registry.sh \
-  && ok "grype's own database age check uses the gate's limit (read as decimal), and is off where a stale one is allowed" \
+  && grep -qF '[ "${ALLOW_STALE_DB:-}" != 1 ] || export GRYPE_DB_VALIDATE_AGE=false' scripts/cut-registry.sh \
+  && [ "$(grep -n 'GRYPE_DB_MAX_ALLOWED_BUILT_AGE=' scripts/cut-registry.sh | cut -d: -f1)" -lt "$(grep -n '"$GRYPE" db status' scripts/cut-registry.sh | cut -d: -f1)" ] \
+  && ok "grype's own database age check uses the gate's limit (read as decimal) from its status on, and is off only under ALLOW_STALE_DB=1" \
   || fail "grype's database age check does not follow the gate's limit"
 grep -qF '[ "$secs" -le $(( SCAN_DB_MAX_AGE * 86400 )) ]' scripts/cut-registry.sh \
   && ok "the age limit is checked against the unrounded age" || fail "the age limit is checked against whole days"
@@ -864,6 +865,9 @@ grep -q 'scripts/vex-carry.sh' .github/workflows/temper-nightly.yml && grep -qF 
   && grep -q 'tests/vex-checks.sh' .github/workflows/temper-build.yml \
   && ok "the nightly relock carries VEX statements, and CI runs their checks" \
   || fail "the VEX carry or its checks are not wired into the nightly relock and CI"
+grep -qF 'elif [ "$stated" = under_investigation ]; then' tests/vex-checks.sh \
+  && ok "the VEX checks report, without failing, a version under investigation" \
+  || fail "the VEX checks fail a version under investigation"
 unpinned=""
 for r in packages/*/melange.yaml; do
   grep -qxF '      # What the packages above pull in, pinned by scripts/pin-build-env.sh.' "$r" || unpinned="$unpinned $r"
@@ -1034,10 +1038,12 @@ out=$(VISSUE=bz-2 VLOGFAIL=1 verify_case affected "$not_in_src") && rc=0 || rc=$
 [ "$rc" = 1 ] && grep -qF 'cannot read the history of glibc' <<<"$out" \
   && ok "--verify refuses an affected statement when the source's history cannot be read" \
   || fail "--verify accepted an affected statement without reading its source's history (exit $rc): $out"
-echo '{"statements": [' > "$cp_/vex/CVE-1.json"
-out=$(RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh --verify HEAD 2>&1) && rc=0 || rc=$?
-[ "$rc" = 1 ] && grep -qF -- '- CVE-1: cannot read vex/CVE-1.json' <<<"$out" \
-  && ok "--verify fails on a statement file it cannot read" || fail "--verify passed an unreadable statement file (exit $rc): $out"
+for bad_doc in '{"statements": [' ''; do
+  printf '%s' "$bad_doc" > "$cp_/vex/CVE-1.json"
+  out=$(RECIPE="$TMP/vrecipe.yaml" PATH="$cs:$PATH" TEMPER_PROJECT_DIR="$cp_" ./scripts/vex-carry.sh --verify HEAD 2>&1) && rc=0 || rc=$?
+  [ "$rc" = 1 ] && grep -qF -- '- CVE-1: cannot read vex/CVE-1.json' <<<"$out" \
+    && ok "--verify fails on a statement file it cannot read (${bad_doc:-empty})" || fail "--verify passed an unreadable statement file (exit $rc): $out"
+done
 # A product added beside one the base already had, for the same version and status, is checked too.
 carry_case fixed '["r1"]' >/dev/null || true
 jq --arg f "$not_in_src" '.lines["glibc-2.44"].fix = [$f]' "$cp_/vex/evidence/CVE-1.json" > "$TMP/vev.json"; mv "$TMP/vev.json" "$cp_/vex/evidence/CVE-1.json"
