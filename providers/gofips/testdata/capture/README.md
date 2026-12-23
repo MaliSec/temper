@@ -34,6 +34,10 @@ and `fips.so` from Rocky Linux 10's `openssl-fips-provider`
 provenance header to each log, masks host paths, and redacts the throwaway
 test key and shared secret that debug traces print.
 
+If a capture fails, `run.sh` prints the end of its log and keeps every log,
+redacted the same way, in `<work-dir>/failed`. The release workflow uploads
+them as `failed-capture-logs-<attempt>`.
+
 `run-tls-bench.sh` bind-mounts its own directories into containers. Under
 nested Docker those paths must exist on the host, so `host.sh` works in a
 directory mounted at the same path inside and outside the container.
