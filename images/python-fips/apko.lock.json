@@ -714,18 +714,18 @@
         "version": "0.1.0-r4",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-647",
-          "checksum": "sha1-EIztUhH+yFUlI1ToAyQyPZEiboA="
+          "range": "bytes=0-645",
+          "checksum": "sha1-0mJL5ZE3+tBxg3deKdokClYQih0="
         },
         "control": {
-          "range": "bytes=648-2408",
-          "checksum": "sha1-oAs3yB8eba1x8ZiBZS5IOn5ax6k="
+          "range": "bytes=646-2405",
+          "checksum": "sha1-wkHkMe3+P+RZOG0fvBV77OUn3so="
         },
         "data": {
-          "range": "bytes=2409-3143864",
-          "checksum": "sha256-GLaDgp+pegi23jpjNDFCkBbk7Fs9avUdhgITCtZQHrc="
+          "range": "bytes=2406-3144660",
+          "checksum": "sha256-s0FIvdVIFiKRcsOrMwtZJCfQoy/lRp7j2Or+FPon4r8="
         },
-        "checksum": "Q1oAs3yB8eba1x8ZiBZS5IOn5ax6k="
+        "checksum": "Q1wkHkMe3+P+RZOG0fvBV77OUn3so="
       },
       {
         "name": "temper-python-3.14-fips",
@@ -1436,18 +1436,18 @@
         "version": "0.1.0-r4",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-NkBzjV3b2MsRRrwk8q0JmgMc8dI="
+          "range": "bytes=0-645",
+          "checksum": "sha1-y6lpDLFuYv85uIL+8+V+XFMjgu0="
         },
         "control": {
-          "range": "bytes=647-2416",
-          "checksum": "sha1-ytqJyZ7Fxi5aCea3s6cB2GTvrLo="
+          "range": "bytes=646-2414",
+          "checksum": "sha1-pberBlg0opUx64RPp7TSMMkBhgI="
         },
         "data": {
-          "range": "bytes=2417-2881852",
-          "checksum": "sha256-2LwWCvrDGblYCXyIl8+Ss/Aak5CZmV1WTTh5o+848/8="
+          "range": "bytes=2415-2881853",
+          "checksum": "sha256-pLdOv2qAmCjmw0Opirlu6LqRhTdEVwPAIO/S2JyKzy8="
         },
-        "checksum": "Q1ytqJyZ7Fxi5aCea3s6cB2GTvrLo="
+        "checksum": "Q1pberBlg0opUx64RPp7TSMMkBhgI="
       },
       {
         "name": "temper-python-3.14-fips",
