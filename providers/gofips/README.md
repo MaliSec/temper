@@ -38,6 +38,7 @@ evidence each release attaches (audit page 10).
   through the module's TLS 1.3 GCM service. `tls12.go`, the TLS 1.2 KDF
   (TLS1-PRF) and TLS 1.2 GCM records. `hmac_pkey.go`, HMAC as a key and a
   signature (the TLS 1.3 PSK binder).
+- `algid.go`, the algorithm identifiers written into signed certificates.
 - `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA keys and RSA
   signatures.
 - `debug_tag.go`, `debug_release.go`, the debug-trace switch: on only in a
@@ -95,7 +96,9 @@ evidence bundle). Emulation shows functional correctness only.
    Private keys are 2048, 3072 or 4096 bits, the sizes CAVP tested. A
    private key needs its two primes; the CRT values are optional and are
    checked against d.
-6. TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret,
+6. Certificates, requests and CRLs signed with EC or RSA keys
+   (`X509_sign` and its variants).
+7. TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret,
    through libssl as client and server, with session tickets and
    resumption, and with ECDSA or RSA certificates on either side.
    TLS 1.2 uses the module's TLS 1.2 KDF and TLS 1.2 GCM (see "TLS 1.2").

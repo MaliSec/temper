@@ -28,6 +28,7 @@ package main
 //
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
+// extern const OSSL_PARAM gofips_sig_gettable_tbl[2];
 // extern const OSSL_PARAM gofips_ec_import_types[4];
 // extern const OSSL_PARAM gofips_ec_export_types[3];
 // extern const OSSL_PARAM gofips_ec_keymgmt_params[6];
@@ -3852,8 +3853,24 @@ func gofips_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 }
 
 func sig_get_ctx_paramsOp(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = sctx
-	_ = params
+	ctx := regGetSig(uint64(sctx))
+	if ctx == nil {
+		return 0
+	}
+	ctx.mu.Lock()
+	md := ctx.md
+	ctx.mu.Unlock()
+	for i := 0; i < paramCount(params); i++ {
+		p := paramAt(params, i)
+		if p.key == nil {
+			break
+		}
+		if C.GoString(p.key) == C.OSSL_SIGNATURE_PARAM_ALGORITHM_ID {
+			if aid := ecdsaAlgorithmID(md); aid == nil || !setOctetString(p, aid) {
+				return 0
+			}
+		}
+	}
 	return 1
 }
 
@@ -3872,7 +3889,7 @@ func sig_set_ctx_paramsOp(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 func gofips_sig_gettable_ctx_params(sctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
 	_ = sctx
 	_ = provctx
-	return nil
+	return &C.gofips_sig_gettable_tbl[0]
 }
 
 //export gofips_sig_settable_ctx_params

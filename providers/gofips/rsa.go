@@ -628,6 +628,15 @@ func pssOptions(md, mgf1 cryptoc.Hash, salt int) *rsa.PSSOptions {
 	return nil
 }
 
+// pssSignOptions is pssOptions for signing: CAVP tested a salt of the hash
+// length only.
+func pssSignOptions(md, mgf1 cryptoc.Hash, salt int) *rsa.PSSOptions {
+	if salt > 0 && salt != md.Size() {
+		return nil
+	}
+	return pssOptions(md, mgf1, salt)
+}
+
 // rsaSignDigest serves every RSA sign path. digest is nil if the caller's
 // input does not fit the digest set on the ctx; a size query (sig nil) needs
 // no input.
@@ -645,8 +654,7 @@ func rsaSignDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen *C.size_t, 
 			return 0
 		}
 	case padPSS:
-		// CAVP tested signing with a salt of the hash length only.
-		if opts = pssOptions(md, mgf1, salt); opts == nil || (salt > 0 && salt != md.Size()) {
+		if opts = pssSignOptions(md, mgf1, salt); opts == nil {
 			return 0
 		}
 	default:
@@ -922,7 +930,7 @@ func gofips_rsa_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 			return 0
 		}
 		s.mu.Lock()
-		pad, md, salt := s.pad, s.md, s.salt
+		pad, md, mgf1, salt, sign := s.pad, s.md, s.mgf1, s.salt, s.sign
 		s.mu.Unlock()
 		for i := 0; i < paramCount(params); i++ {
 			p := paramAt(params, i)
@@ -931,6 +939,18 @@ func gofips_rsa_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 			}
 			ok := true
 			switch C.GoString(p.key) {
+			case C.OSSL_SIGNATURE_PARAM_ALGORITHM_ID:
+				var opts *rsa.PSSOptions
+				if pad == padPSS {
+					if opts = pssOptions(md, mgf1, salt); sign {
+						opts = pssSignOptions(md, mgf1, salt)
+					}
+					if opts == nil {
+						return 0
+					}
+				}
+				aid := rsaAlgorithmID(md, opts)
+				ok = aid != nil && setOctetString(p, aid)
 			case C.OSSL_SIGNATURE_PARAM_PAD_MODE:
 				if p.data_type == C.OSSL_PARAM_UTF8_STRING {
 					ok = setUtf8Ptr(p, map[int]string{padPKCS1: "pkcs1", padPSS: "pss"}[pad])
