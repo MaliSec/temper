@@ -67,8 +67,12 @@ func rsaAlgorithmID(md cryptoc.Hash, pss *rsa.PSSOptions) []byte {
 		salt = md.Size()
 	}
 	hash := derTLV(0x30, derTLV(6, []byte{0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, arc}), derNull)
+	var saltLen []byte
+	if salt != 20 { // the default, which DER leaves out
+		saltLen = derTLV(0xa2, derTLV(2, []byte{byte(salt)}))
+	}
 	return derTLV(0x30, pkcs1(10), derTLV(0x30,
 		derTLV(0xa0, hash),
 		derTLV(0xa1, derTLV(0x30, pkcs1(8), hash)),
-		derTLV(0xa2, derTLV(2, []byte{byte(salt)}))))
+		saltLen))
 }

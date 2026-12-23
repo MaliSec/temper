@@ -3857,6 +3857,9 @@ func sig_get_ctx_paramsOp(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 	if ctx == nil {
 		return 0
 	}
+	if params == nil {
+		return 1
+	}
 	ctx.mu.Lock()
 	md := ctx.md
 	ctx.mu.Unlock()

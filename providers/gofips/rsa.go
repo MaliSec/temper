@@ -930,7 +930,7 @@ func gofips_rsa_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 			return 0
 		}
 		s.mu.Lock()
-		pad, md, mgf1, salt, sign := s.pad, s.md, s.mgf1, s.salt, s.sign
+		key, pad, md, mgf1, salt, sign := s.key, s.pad, s.md, s.mgf1, s.salt, s.sign
 		s.mu.Unlock()
 		for i := 0; i < paramCount(params); i++ {
 			p := paramAt(params, i)
@@ -940,6 +940,9 @@ func gofips_rsa_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 			ok := true
 			switch C.GoString(p.key) {
 			case C.OSSL_SIGNATURE_PARAM_ALGORITHM_ID:
+				if key == nil || md == 0 || (key.pss && pad != padPSS) {
+					return 0
+				}
 				var opts *rsa.PSSOptions
 				if pad == padPSS {
 					if opts = pssOptions(md, mgf1, salt); sign {

@@ -5,7 +5,7 @@
 package:
   name: temper-gofips
   version: 0.1.0
-  epoch: 2
+  epoch: 3
   description: OpenSSL provider backed by the Go Cryptographic Module (CMVP #5247)
   copyright:
     - license: Apache-2.0

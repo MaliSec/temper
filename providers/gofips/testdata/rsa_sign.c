@@ -555,17 +555,25 @@ static int x509_signed(int what, EVP_PKEY *g, EVP_PKEY *d, const char *md, int p
     return ok;
 }
 
-/* the AlgorithmIdentifier for a signature; 0 on refusal */
-static size_t alg_id(OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int salt, unsigned char *out, size_t cap) {
+/* the AlgorithmIdentifier of a context set up to sign or verify, md NULL for
+ * EVP_PKEY_sign_init with no digest; 0 on refusal */
+static size_t alg_id_for(int sign, OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int salt, unsigned char *out, size_t cap) {
     EVP_MD_CTX *m = EVP_MD_CTX_new();
     EVP_PKEY_CTX *pc = NULL;
     OSSL_PARAM p[2] = {OSSL_PARAM_construct_octet_string(OSSL_SIGNATURE_PARAM_ALGORITHM_ID, out, cap), OSSL_PARAM_construct_end()};
-    int ok = k && EVP_DigestSignInit_ex(m, &pc, md, L, NULL, k, NULL) == 1
-             && (!pad || EVP_PKEY_CTX_set_rsa_padding(pc, pad) == 1)
-             && (salt == 99 || EVP_PKEY_CTX_set_rsa_pss_saltlen(pc, salt) == 1)
-             && EVP_PKEY_CTX_get_params(pc, p) == 1;
+    EVP_PKEY_CTX *own = md ? NULL : EVP_PKEY_CTX_new_from_pkey(L, k, NULL);
+    int ok = !k ? 0 : own ? EVP_PKEY_sign_init(pc = own) == 1
+             : (sign ? EVP_DigestSignInit_ex : EVP_DigestVerifyInit_ex)(m, &pc, md, L, NULL, k, NULL) == 1;
+    ok = ok && (!pad || EVP_PKEY_CTX_set_rsa_padding(pc, pad) == 1)
+         && (salt == 99 || EVP_PKEY_CTX_set_rsa_pss_saltlen(pc, salt) == 1)
+         && EVP_PKEY_CTX_get_params(pc, p) == 1;
+    EVP_PKEY_CTX_free(own);
     EVP_MD_CTX_free(m);
     return ok ? p[0].return_size : 0;
+}
+
+static size_t alg_id(OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int salt, unsigned char *out, size_t cap) {
+    return alg_id_for(1, L, k, md, pad, salt, out, cap);
 }
 
 static void case_x509(void) {
@@ -593,6 +601,18 @@ static void case_x509(void) {
           && !x509_signed(0, g[0], d[0], "SHA2-224", PK1, 99, 0), "refused: a certificate signed with SHA-1 or SHA-224");
     CHECK(!x509_signed(0, g[0], d[0], "SHA2-256", PSS, RSA_PSS_SALTLEN_MAX, 0) && !x509_signed(0, g[0], d[0], "SHA2-256", PSS, 20, 0)
           && !alg_id(G, g[0], "SHA2-256", PSS, 20, a, sizeof a), "refused: a certificate with a PSS salt that is not of the hash length");
+    CHECK(!alg_id(G, g[1], "SHA2-256", PK1, 99, a, sizeof a), "refused: a PKCS#1 v1.5 identifier for an RSA-PSS key");
+    CHECK(!alg_id(G, g[0], NULL, PSS, 32, a, sizeof a) && !alg_id(G, g[0], NULL, PK1, 99, a, sizeof a)
+          && !alg_id(G, g[2], NULL, 0, 99, a, sizeof a), "refused: an identifier with no digest set");
+    for (int salt = 20; salt <= 32; salt += 12) {
+        size_t na = alg_id_for(0, G, g[0], "SHA2-256", PSS, salt, a, sizeof a), nb = alg_id_for(0, D, d[0], "SHA2-256", PSS, salt, b, sizeof b);
+        CHECK(na && na == nb && memcmp(a, b, na) == 0, "x509: verifying with a %d-byte salt: the default provider's identifier", salt);
+    }
+    EVP_MD_CTX *m = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pc = NULL;
+    CHECK(EVP_DigestSignInit_ex(m, &pc, "SHA2-256", G, NULL, g[2], NULL) == 1 && EVP_PKEY_CTX_get_params(pc, NULL) == 1,
+          "x509: an EC signature context accepts a NULL parameter query");
+    EVP_MD_CTX_free(m);
     for (int i = 0; i < 4; i++) { EVP_PKEY_free(d[i]); EVP_PKEY_free(g[i]); }
 }
 
