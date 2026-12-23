@@ -30,16 +30,18 @@ mkdir -p "$W/out" "$W/out-arm64" "$W/out-parity" "$W/shared" "$W/dist"
 
 # On failure, keep the logs in $W/failed, with the test key and shared secret
 # that debug traces print redacted as in assemble.py.
+redact() { sed -E '/^gofips:/ s/\b(priv|secret)=[0-9a-f]{16,}/\1=<redacted>/g' "$1"; }
 keep_logs() {
   local rc=$? f
   [ "$rc" != 0 ] || return 0
+  set +e # a failed copy must not stop the rest
   for f in "$W"/*.log "$W"/matrix-*.txt "$W"/out*/*; do
     [ -f "$f" ] || continue
     mkdir -p "$W/failed/$(dirname "${f#"$W"/}")"
-    sed -E '/^gofips:/ s/\b(priv|secret)=[0-9a-f]{16,}/\1=<redacted>/g' "$f" > "$W/failed/${f#"$W"/}"
+    redact "$f" > "$W/failed/${f#"$W"/}"
   done
   for f in ${failed[@]+"${failed[@]}"}; do
-    echo "---- $f (last 40 lines)"; tail -n 40 "$W/failed/$f"
+    echo "---- $f (last 40 lines)"; redact "$W/$f" | tail -n 40
   done >&2
   echo "logs: $W/failed" >&2
 }
