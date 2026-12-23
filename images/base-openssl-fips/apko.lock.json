@@ -406,22 +406,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/x86_64/temper-gofips-0.1.0-r1.apk",
-        "version": "0.1.0-r1",
+        "url": "packages/x86_64/temper-gofips-0.1.0-r3.apk",
+        "version": "0.1.0-r3",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-644",
-          "checksum": "sha1-SgAQG/BnVKHoQh6atnwzqnz+3K0="
+          "range": "bytes=0-645",
+          "checksum": "sha1-LWjF278jXlZGCDYRcJMd6dXu8Gk="
         },
         "control": {
-          "range": "bytes=645-2406",
-          "checksum": "sha1-QgaQ45ZM6QfyXPcg2AzQqkd5e9c="
+          "range": "bytes=646-2406",
+          "checksum": "sha1-u/8Z/4HhuN/e4y+zxaiICVzeOJk="
         },
         "data": {
-          "range": "bytes=2407-3086805",
-          "checksum": "sha256-eWVt6EGJwQLuRTRXEL9OGR+SxcydQi60vzjvfUB4BTc="
+          "range": "bytes=2407-3095585",
+          "checksum": "sha256-zXG+nS6s7xgLl/fjZMm47qRbyY8lhCtor4MKouvbiso="
         },
-        "checksum": "Q1QgaQ45ZM6QfyXPcg2AzQqkd5e9c="
+        "checksum": "Q1u/8Z/4HhuN/e4y+zxaiICVzeOJk="
       },
       {
         "name": "wolfi-baselayout",
@@ -786,22 +786,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/aarch64/temper-gofips-0.1.0-r1.apk",
-        "version": "0.1.0-r1",
+        "url": "packages/aarch64/temper-gofips-0.1.0-r3.apk",
+        "version": "0.1.0-r3",
         "architecture": "aarch64",
         "signature": {
           "range": "bytes=0-646",
-          "checksum": "sha1-cbISS009t4RTpjN6wmAdIIFDzwU="
+          "checksum": "sha1-2MN3s1cgG/925K2Jv2+uKdURjwA="
         },
         "control": {
-          "range": "bytes=647-2417",
-          "checksum": "sha1-UszgaGnbiIUqaMqKe1K4Hl2bf3E="
+          "range": "bytes=647-2415",
+          "checksum": "sha1-mQOW19fa9seWa+m88fbNJt7sUaY="
         },
         "data": {
-          "range": "bytes=2418-2823089",
-          "checksum": "sha256-+acHsJGR1qaOVeOY+dqzsPSIjLUD2POXHTYSGDmSLMU="
+          "range": "bytes=2416-2831350",
+          "checksum": "sha256-EIvAZe3VADsSWD65EaLb6MJDjmHzdNJ7aCmPrWZyp2A="
         },
-        "checksum": "Q1UszgaGnbiIUqaMqKe1K4Hl2bf3E="
+        "checksum": "Q1mQOW19fa9seWa+m88fbNJt7sUaY="
       }
     ]
   }

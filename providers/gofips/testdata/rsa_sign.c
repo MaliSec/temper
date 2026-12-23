@@ -8,6 +8,8 @@
  *   keys     PEM PKCS#1 and PKCS#8 import, export, check, dup, match.
  *   refused  keys and parameters outside the module's approved conditions
  *            or CAVP's tested sizes, inconsistent keys, and every other RSA private-key operation.
+ *   x509     certificates, requests and CRLs signed in gofips with RSA and EC
+ *            keys verify in the default provider.
  *   tls      TLS 1.3 and 1.2 with RSA and RSA-PSS certificates in gofips, as
  *            server and as client, each signature algorithm.
  *
@@ -508,6 +510,112 @@ static X509 *self_signed(EVP_PKEY *key) {
     return x;
 }
 
+/* what 0: certificate, 1: request, 2: CRL; signed by g in gofips, verified
+ * with d in the default provider. */
+static int x509_signed(int what, EVP_PKEY *g, EVP_PKEY *d, const char *md, int pad, int salt, int verify_g) {
+    X509 *x = X509_new_ex(G, NULL);
+    X509_REQ *r = X509_REQ_new_ex(G, NULL);
+    X509_CRL *l = X509_CRL_new_ex(G, NULL);
+    X509_NAME *nm = X509_NAME_new();
+    ASN1_TIME *t = X509_gmtime_adj(NULL, 0);
+    EVP_MD_CTX *m = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pc = NULL;
+    unsigned char *der = NULL;
+    int n = 0, ok;
+    X509_NAME_add_entry_by_txt(nm, "CN", MBSTRING_ASC, (const unsigned char *)"gofips-x509", -1, -1, 0);
+    X509_set_version(x, 2);
+    ASN1_INTEGER_set(X509_get_serialNumber(x), 1);
+    X509_set1_notBefore(x, t); X509_set1_notAfter(x, t);
+    X509_CRL_set_version(l, 1);
+    X509_CRL_set1_lastUpdate(l, t); X509_CRL_set1_nextUpdate(l, t);
+    ok = X509_set_subject_name(x, nm) && X509_set_issuer_name(x, nm) && X509_set_pubkey(x, g)
+         && X509_REQ_set_subject_name(r, nm) && X509_REQ_set_pubkey(r, g) && X509_CRL_set_issuer_name(l, nm)
+         && EVP_DigestSignInit_ex(m, &pc, md, G, NULL, g, NULL) == 1
+         && (!pad || EVP_PKEY_CTX_set_rsa_padding(pc, pad) == 1)
+         && (salt == 99 || EVP_PKEY_CTX_set_rsa_pss_saltlen(pc, salt) == 1)
+         && (what == 0 ? X509_sign_ctx(x, m) : what == 1 ? X509_REQ_sign_ctx(r, m) : X509_CRL_sign_ctx(l, m)) > 0;
+    if (ok) n = what == 0 ? i2d_X509(x, &der) : what == 1 ? i2d_X509_REQ(r, &der) : i2d_X509_CRL(l, &der);
+    const unsigned char *p = der;
+    for (int in_g = 0; ok && in_g <= verify_g; in_g++) {
+        EVP_PKEY *k = in_g ? g : d;
+        X509 *x2 = X509_new_ex(in_g ? G : D, NULL);
+        X509_REQ *r2 = X509_REQ_new_ex(in_g ? G : D, NULL);
+        X509_CRL *l2 = X509_CRL_new_ex(in_g ? G : D, NULL);
+        p = der;
+        ok = what == 0 ? d2i_X509(&x2, &p, n) && X509_verify(x2, k) == 1
+             : what == 1 ? d2i_X509_REQ(&r2, &p, n) && X509_REQ_verify_ex(r2, k, in_g ? G : D, NULL) == 1
+                         : d2i_X509_CRL(&l2, &p, n) && X509_CRL_verify(l2, k) == 1;
+        X509_free(x2); X509_REQ_free(r2); X509_CRL_free(l2);
+    }
+    OPENSSL_free(der);
+    EVP_MD_CTX_free(m);
+    ASN1_TIME_free(t);
+    X509_NAME_free(nm);
+    X509_free(x); X509_REQ_free(r); X509_CRL_free(l);
+    return ok;
+}
+
+/* the AlgorithmIdentifier of a context set up to sign or verify, md NULL for
+ * EVP_PKEY_sign_init with no digest; 0 on refusal */
+static size_t alg_id_for(int sign, OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int salt, unsigned char *out, size_t cap) {
+    EVP_MD_CTX *m = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pc = NULL;
+    OSSL_PARAM p[2] = {OSSL_PARAM_construct_octet_string(OSSL_SIGNATURE_PARAM_ALGORITHM_ID, out, cap), OSSL_PARAM_construct_end()};
+    EVP_PKEY_CTX *own = md ? NULL : EVP_PKEY_CTX_new_from_pkey(L, k, NULL);
+    int ok = !k ? 0 : own ? EVP_PKEY_sign_init(pc = own) == 1
+             : (sign ? EVP_DigestSignInit_ex : EVP_DigestVerifyInit_ex)(m, &pc, md, L, NULL, k, NULL) == 1;
+    ok = ok && (!pad || EVP_PKEY_CTX_set_rsa_padding(pc, pad) == 1)
+         && (salt == 99 || EVP_PKEY_CTX_set_rsa_pss_saltlen(pc, salt) == 1)
+         && EVP_PKEY_CTX_get_params(pc, p) == 1;
+    EVP_PKEY_CTX_free(own);
+    EVP_MD_CTX_free(m);
+    return ok ? p[0].return_size : 0;
+}
+
+static size_t alg_id(OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int salt, unsigned char *out, size_t cap) {
+    return alg_id_for(1, L, k, md, pad, salt, out, cap);
+}
+
+static void case_x509(void) {
+    static const char *objs[] = {"certificate", "request", "CRL"};
+    EVP_PKEY *d[4] = {gen("RSA", 2048, 0, 0, NULL), gen("RSA-PSS", 2048, 0, 0, NULL),
+                      EVP_PKEY_Q_keygen(D, NULL, "EC", "P-256"), EVP_PKEY_Q_keygen(D, NULL, "EC", "P-384")}, *g[4];
+    static const struct { int key, pad, salt; const char *what; } c[] = {
+        {0, PK1, 99, "RSA PKCS#1 v1.5"}, {0, PSS, 99, "RSA PSS"}, {1, 0, 99, "RSA-PSS key"},
+        {2, 0, 99, "ECDSA P-256"}, {3, 0, 99, "ECDSA P-384"}};
+    unsigned char a[256], b[256];
+    for (int i = 0; i < 4; i++) g[i] = priv_in(G, d[i]);
+    for (int i = 0; i < 5; i++) for (int h = 0; h < 3; h++) {
+        EVP_PKEY *gk = g[c[i].key], *dk = d[c[i].key];
+        long o = gofips_rsa_ops();
+        for (int w = 0; w < 3; w++)
+            CHECK(gk && EVP_PKEY_get0_provider(gk) == GP && x509_signed(w, gk, dk, MDS[h], c[i].pad, c[i].salt, 1),
+                  "x509: %s, %s: a %s signed in gofips verifies in both providers", c[i].what, MDS[h], objs[w]);
+        CHECK(c[i].key > 1 || gofips_rsa_ops() >= o + 3, "x509: %s, %s: signed in the Go module", c[i].what, MDS[h]);
+        size_t na = alg_id(G, gk, MDS[h], c[i].pad, c[i].salt, a, sizeof a);
+        size_t nb = alg_id(D, dk, MDS[h], c[i].pad, c[i].key < 2 && c[i].pad != PK1 ? SDIG : 99, b, sizeof b);
+        CHECK(na && na == nb && memcmp(a, b, na) == 0, "x509: %s, %s: the default provider's algorithm identifier", c[i].what, MDS[h]);
+        CHECK(!alg_id(G, gk, MDS[h], c[i].pad, c[i].salt, a, na - 1), "x509: %s, %s: a short identifier buffer is refused", c[i].what, MDS[h]);
+    }
+    CHECK(!x509_signed(0, g[0], d[0], "SHA1", PK1, 99, 0) && !x509_signed(0, g[2], d[2], "SHA1", 0, 99, 0)
+          && !x509_signed(0, g[0], d[0], "SHA2-224", PK1, 99, 0), "refused: a certificate signed with SHA-1 or SHA-224");
+    CHECK(!x509_signed(0, g[0], d[0], "SHA2-256", PSS, RSA_PSS_SALTLEN_MAX, 0) && !x509_signed(0, g[0], d[0], "SHA2-256", PSS, 20, 0)
+          && !alg_id(G, g[0], "SHA2-256", PSS, 20, a, sizeof a), "refused: a certificate with a PSS salt that is not of the hash length");
+    CHECK(!alg_id(G, g[1], "SHA2-256", PK1, 99, a, sizeof a), "refused: a PKCS#1 v1.5 identifier for an RSA-PSS key");
+    CHECK(!alg_id(G, g[0], NULL, PSS, 32, a, sizeof a) && !alg_id(G, g[0], NULL, PK1, 99, a, sizeof a)
+          && !alg_id(G, g[2], NULL, 0, 99, a, sizeof a), "refused: an identifier with no digest set");
+    for (int salt = 20; salt <= 32; salt += 12) {
+        size_t na = alg_id_for(0, G, g[0], "SHA2-256", PSS, salt, a, sizeof a), nb = alg_id_for(0, D, d[0], "SHA2-256", PSS, salt, b, sizeof b);
+        CHECK(na && na == nb && memcmp(a, b, na) == 0, "x509: verifying with a %d-byte salt: the default provider's identifier", salt);
+    }
+    EVP_MD_CTX *m = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *pc = NULL;
+    CHECK(EVP_DigestSignInit_ex(m, &pc, "SHA2-256", G, NULL, g[2], NULL) == 1 && EVP_PKEY_CTX_get_params(pc, NULL) == 1,
+          "x509: an EC signature context accepts a NULL parameter query");
+    EVP_MD_CTX_free(m);
+    for (int i = 0; i < 4; i++) { EVP_PKEY_free(d[i]); EVP_PKEY_free(g[i]); }
+}
+
 /* The gofips end checks the CertificateVerify signature but not the chain:
  * OpenSSL 3.0 builds none under fips140=only (see rsa_p384.c). */
 static int accept_chain(int ok, X509_STORE_CTX *c) { (void)ok; (void)c; return 1; }
@@ -642,6 +750,7 @@ int main(int argc, char **argv) {
     case_cross();
     case_keys();
     case_refused();
+    case_x509();
     case_tls();
     if (fails) printf("RSASIGN: %d FAILURES (%d checks)\n", fails, checks);
     else printf("RSASIGN: ALL PASS (%d checks)\n", checks);

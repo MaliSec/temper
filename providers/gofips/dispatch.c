@@ -1152,6 +1152,7 @@ const OSSL_PARAM gofips_rsa_sig_settable_tbl[] = {
 };
 
 const OSSL_PARAM gofips_rsa_sig_gettable_tbl[] = {
+    {OSSL_SIGNATURE_PARAM_ALGORITHM_ID, OSSL_PARAM_OCTET_STRING, NULL, 0, 0},
     {OSSL_SIGNATURE_PARAM_PAD_MODE, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
     {OSSL_SIGNATURE_PARAM_DIGEST, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
     {OSSL_SIGNATURE_PARAM_PSS_SALTLEN, OSSL_PARAM_INTEGER, NULL, 0, 0},
@@ -1311,6 +1312,11 @@ extern int gofips_sig_get_ctx_params(void *sctx, OSSL_PARAM params[]);
 extern int gofips_sig_set_ctx_params(void *sctx, const OSSL_PARAM params[]);
 extern const OSSL_PARAM *gofips_sig_gettable_ctx_params(void *sctx, void *provctx);
 extern const OSSL_PARAM *gofips_sig_settable_ctx_params(void *sctx, void *provctx);
+
+const OSSL_PARAM gofips_sig_gettable_tbl[] = {
+    {OSSL_SIGNATURE_PARAM_ALGORITHM_ID, OSSL_PARAM_OCTET_STRING, NULL, 0, 0},
+    {NULL, 0, NULL, 0, 0},
+};
 
 const OSSL_DISPATCH gofips_sig_dispatch[] = {
     {OSSL_FUNC_SIGNATURE_NEWCTX, (OSSL_FUNC)gofips_sig_newctx},
