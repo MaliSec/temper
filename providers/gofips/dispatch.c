@@ -9,6 +9,7 @@
 #include <openssl/core_names.h>
 #include <openssl/params.h>
 #include "dispatch_abi_compat.h"
+#include "dispatch_ed25519_mlkem.h"
 
 /* The tables must live in C: OSSL_DISPATCH.function is a C function pointer,
  * and cgo cannot take the address of an exported Go function from Go code.
@@ -137,7 +138,7 @@ static int gofips_tls_sigalg_capability(OSSL_CALLBACK *cb, void *cbarg) {
     return cb(params, cbarg);
 }
 
-/* TLS-GROUP capability helper: emits the P-256 and P-384 group entries.
+/* TLS-GROUP capability helper: emits the entries of gofips_groups.
  * Pure C: the capability query may run during activation. */
 int gofips_tls_group_capability(OSSL_CALLBACK *cb, void *cbarg);
 
@@ -223,6 +224,7 @@ extern void *gofips_sha3_newctx(int variant, int xof);
 extern int gofips_sha3_init(void *dctx, const OSSL_PARAM params[]);
 extern int gofips_sha3_update(void *dctx, const unsigned char *in, size_t inl);
 extern int gofips_sha3_final(void *dctx, unsigned char *out, size_t *outl, size_t outsz);
+extern int gofips_shake_squeeze(void *dctx, unsigned char *out, size_t *outl, size_t outsz);
 extern void *gofips_sha3_dupctx(void *src);
 extern void gofips_sha3_freectx(void *dctx);
 extern int gofips_sha3_get_params(int variant, int xof, OSSL_PARAM params[]);
@@ -299,6 +301,7 @@ const OSSL_DISPATCH gofips_shake_128_dispatch[] = {
     {OSSL_FUNC_DIGEST_DUPCTX, (OSSL_FUNC)gofips_sha3_dupctx},
     {OSSL_FUNC_DIGEST_FREECTX, (OSSL_FUNC)gofips_sha3_freectx},
     {OSSL_FUNC_DIGEST_GET_PARAMS, (OSSL_FUNC)gofips_shake_128_get_params},
+    {OSSL_FUNC_DIGEST_SQUEEZE, (OSSL_FUNC)gofips_shake_squeeze},
     {OSSL_FUNC_DIGEST_SET_CTX_PARAMS, (OSSL_FUNC)gofips_sha3_set_ctx_params},
     {OSSL_FUNC_DIGEST_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_shake_settable_ctx_params},
     {0, NULL},
@@ -312,6 +315,7 @@ const OSSL_DISPATCH gofips_shake_256_dispatch[] = {
     {OSSL_FUNC_DIGEST_DUPCTX, (OSSL_FUNC)gofips_sha3_dupctx},
     {OSSL_FUNC_DIGEST_FREECTX, (OSSL_FUNC)gofips_sha3_freectx},
     {OSSL_FUNC_DIGEST_GET_PARAMS, (OSSL_FUNC)gofips_shake_256_get_params},
+    {OSSL_FUNC_DIGEST_SQUEEZE, (OSSL_FUNC)gofips_shake_squeeze},
     {OSSL_FUNC_DIGEST_SET_CTX_PARAMS, (OSSL_FUNC)gofips_sha3_set_ctx_params},
     {OSSL_FUNC_DIGEST_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_shake_settable_ctx_params},
     {0, NULL},
@@ -562,9 +566,6 @@ int gofips_call_param_cb(OSSL_CALLBACK *cb, void *cbarg, const OSSL_PARAM params
     return cb(params, cbarg);
 }
 
-/* TLS-GROUP capability: P-256 and P-384, each under its TLS name and its
- * alias, as the default provider does. OpenSSL 4.0.3's group parser
- * requires: name, name-internal, id, alg, sec-bits, min-tls, max-tls. */
 /* TLS-GROUP capability: one entry per group name. tlsname is the TLS-side
  * name: OpenSSL 4.0.3's TLS_DEFAULT_GROUP_LIST ("?*X25519:?secp256r1 / ...")
  * resolves names via tls1_group_name2id against tlsname/realname, and a
@@ -574,29 +575,36 @@ int gofips_call_param_cb(OSSL_CALLBACK *cb, void *cbarg, const OSSL_PARAM params
  * EVP_KEYMGMT_fetch()s it to decide the group is usable ("ECDH" would fail
  * the fetch and drop the group). Each group is also listed under its
  * alias: without it, OpenSSL (3.x and 4.0) rejects "P-256" in a groups list
- * when gofips is the only EC provider. */
+ * when gofips is the only EC provider. The KEM groups are for TLS 1.3 and in
+ * no OpenSSL default list. SecP256r1MLKEM768 is in 4.0's: with it here, every
+ * default OpenSSL 4 endpoint would move from P-256 to the hybrid. */
 static const struct {
-    const char *tlsname, *alias, *internal;
-    unsigned int id, secbits;
+    const char *tlsname, *alias, *internal, *alg;
+    unsigned int id, secbits, kem;
 } gofips_groups[] = {
-    {"secp256r1", "P-256", "prime256v1", 23, 128},
-    {"secp384r1", "P-384", "secp384r1", 24, 192},
+    {"secp256r1", "P-256", "prime256v1", "EC", 23, 128, 0},
+    {"secp384r1", "P-384", "secp384r1", "EC", 24, 192, 0},
+    {"secp521r1", "P-521", "secp521r1", "EC", 25, 256, 0},
+    {"MLKEM768", NULL, "", "ML-KEM-768", 0x0201, 192, 1},
+    {"MLKEM1024", NULL, "", "ML-KEM-1024", 0x0202, 256, 1},
+    {"SecP384r1MLKEM1024", NULL, "", "SecP384r1MLKEM1024", 0x11ED, 256, 1},
 };
 
 static int gofips_tls_group(OSSL_CALLBACK *cb, void *cbarg, const char *name, const char *internal,
-                            const unsigned int *id, const unsigned int *secbits) {
-    static const char *algname = "EC";
-    static const int mintls = 0x0303 /* TLS 1.2 */, maxtls = 0, nodtls = -1;
+                            const char *algname, const unsigned int *id, const unsigned int *secbits,
+                            const unsigned int *kem) {
+    static const int tls12 = 0x0303, tls13 = 0x0304, maxtls = 0, nodtls = -1;
     OSSL_PARAM params[] = {
         OSSL_PARAM_utf8_string(OSSL_CAPABILITY_TLS_GROUP_NAME, (char *)name, 0),
         OSSL_PARAM_utf8_string(OSSL_CAPABILITY_TLS_GROUP_NAME_INTERNAL, (char *)internal, 0),
         OSSL_PARAM_uint(OSSL_CAPABILITY_TLS_GROUP_ID, (unsigned int *)id),
         OSSL_PARAM_utf8_string(OSSL_CAPABILITY_TLS_GROUP_ALG, (char *)algname, 0),
         OSSL_PARAM_uint(OSSL_CAPABILITY_TLS_GROUP_SECURITY_BITS, (unsigned int *)secbits),
-        OSSL_PARAM_int(OSSL_CAPABILITY_TLS_GROUP_MIN_TLS, (int *)&mintls),
+        OSSL_PARAM_int(OSSL_CAPABILITY_TLS_GROUP_MIN_TLS, (int *)(*kem ? &tls13 : &tls12)),
         OSSL_PARAM_int(OSSL_CAPABILITY_TLS_GROUP_MAX_TLS, (int *)&maxtls),
         OSSL_PARAM_int(OSSL_CAPABILITY_TLS_GROUP_MIN_DTLS, (int *)&nodtls),
         OSSL_PARAM_int(OSSL_CAPABILITY_TLS_GROUP_MAX_DTLS, (int *)&nodtls),
+        OSSL_PARAM_uint(OSSL_CAPABILITY_TLS_GROUP_IS_KEM, (unsigned int *)kem),
         OSSL_PARAM_END,
     };
     params[0].data_size = strlen(name) + 1;
@@ -607,10 +615,11 @@ static int gofips_tls_group(OSSL_CALLBACK *cb, void *cbarg, const char *name, co
 
 int gofips_tls_group_capability(OSSL_CALLBACK *cb, void *cbarg) {
     for (size_t i = 0; i < sizeof(gofips_groups) / sizeof(gofips_groups[0]); i++) {
-        if (!gofips_tls_group(cb, cbarg, gofips_groups[i].tlsname, gofips_groups[i].internal,
-                              &gofips_groups[i].id, &gofips_groups[i].secbits)
-            || !gofips_tls_group(cb, cbarg, gofips_groups[i].alias, gofips_groups[i].internal,
-                                 &gofips_groups[i].id, &gofips_groups[i].secbits))
+        if (!gofips_tls_group(cb, cbarg, gofips_groups[i].tlsname, gofips_groups[i].internal, gofips_groups[i].alg,
+                              &gofips_groups[i].id, &gofips_groups[i].secbits, &gofips_groups[i].kem)
+            || (gofips_groups[i].alias != NULL
+                && !gofips_tls_group(cb, cbarg, gofips_groups[i].alias, gofips_groups[i].internal, gofips_groups[i].alg,
+                                     &gofips_groups[i].id, &gofips_groups[i].secbits, &gofips_groups[i].kem)))
             return 0;
     }
     return 1;
@@ -1260,7 +1269,7 @@ const OSSL_ALGORITHM gofips_keymgmt_algorithms[] = {
      * failure. With the alias present, both names resolve at any store
      * state. */
     {"EC:id-ecPublicKey:1.2.840.10045.2.1", "provider=gofips,fips=yes", gofips_keymgmt_dispatch,
-     "EC P-256 and P-384 keymgmt (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "EC P-224, P-256, P-384 and P-521 keys (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"RSA:rsaEncryption:1.2.840.113549.1.1.1", "provider=gofips,fips=yes", gofips_rsa_keymgmt_dispatch,
      "RSA keys, for signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     /* libssl enables the rsa_pss_rsae_* TLS 1.3 signature algorithms only
@@ -1270,6 +1279,7 @@ const OSSL_ALGORITHM gofips_keymgmt_algorithms[] = {
      "RSA-PSS keys without restrictions, for signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"HMAC", "provider=gofips,fips=yes", gofips_hmac_keymgmt_dispatch,
      "HMAC keys, for HMAC signatures such as the TLS 1.3 PSK binder (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    GOFIPS_KEYMGMT_ED25519_MLKEM,
     {NULL, NULL, NULL, NULL},
 };
 
@@ -1301,7 +1311,7 @@ const OSSL_DISPATCH gofips_keyexch_dispatch[] = {
 
 const OSSL_ALGORITHM gofips_keyexch_algorithms[] = {
     {"ECDH", "provider=gofips,fips=yes", gofips_keyexch_dispatch,
-     "ECDH P-256 and P-384 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "ECDH P-256, P-384 and P-521 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
 };
 
@@ -1328,6 +1338,16 @@ extern const OSSL_PARAM *gofips_sig_settable_ctx_params(void *sctx, void *provct
 
 const OSSL_PARAM gofips_sig_gettable_tbl[] = {
     {OSSL_SIGNATURE_PARAM_ALGORITHM_ID, OSSL_PARAM_OCTET_STRING, NULL, 0, 0},
+    {OSSL_SIGNATURE_PARAM_DIGEST, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
+    {OSSL_SIGNATURE_PARAM_DIGEST_SIZE, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_SIGNATURE_PARAM_NONCE_TYPE, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {NULL, 0, NULL, 0, 0},
+};
+
+const OSSL_PARAM gofips_sig_settable_tbl[] = {
+    {OSSL_SIGNATURE_PARAM_DIGEST, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
+    {OSSL_SIGNATURE_PARAM_PROPERTIES, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
+    {OSSL_SIGNATURE_PARAM_NONCE_TYPE, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
     {NULL, 0, NULL, 0, 0},
 };
 
@@ -1356,7 +1376,8 @@ const OSSL_DISPATCH gofips_sig_dispatch[] = {
 
 const OSSL_ALGORITHM gofips_sig_algorithms[] = {
     {"ECDSA", "provider=gofips,fips=yes", gofips_sig_dispatch,
-     "ECDSA P-256 and P-384 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "ECDSA P-224, P-256, P-384 and P-521 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    GOFIPS_SIG_ED25519,
     {"RSA:rsaEncryption:1.2.840.113549.1.1.1", "provider=gofips,fips=yes", gofips_rsa_sig_dispatch,
      "RSA PKCS#1 v1.5 and PSS signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"HMAC", "provider=gofips,fips=yes", gofips_hmac_sig_dispatch,

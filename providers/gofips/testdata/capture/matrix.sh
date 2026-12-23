@@ -22,14 +22,14 @@ CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=
 res "GOFIPS140 marker" "$(go version -m /tmp/m/gofips.so | awk '$2 ~ /^GOFIPS140=/ {print $2}')"
 for mode in on only; do
   out=$(CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
-    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM|TestRSA|TestAES|TestCMACKDF' -v . 2>&1); rc=$?
+    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM|TestRSA|TestAES|TestCMACKDF|TestCurves' -v . 2>&1); rc=$?
   n="$(echo "$out" | grep -c '^--- PASS') pass, $(echo "$out" | grep -c '^--- FAIL') fail"
   [ "$rc" = 0 ] || n="$n, go test exited $rc"
   res "go test fips140=$mode" "$n"
 done
 T=/work/providers/gofips/testdata
 build() { cc -o "/tmp/$1" "$T/$1.c" $OSSL -lpthread 2>/tmp/cc.err || { echo "compile FAILED: $1"; cat /tmp/cc.err; }; }
-for b in tls13_handshake provider_acceptance differential_repro regtest guardtest audreg ecboundary paramshape13 sha3_pbkdf2 rsa_p384 rsa_sign cmac_kdf tls12 aes_sha2 approved_coverage config_pref; do build $b; done
+for b in tls13_handshake provider_acceptance differential_repro regtest guardtest audreg ecboundary paramshape13 sha3_pbkdf2 rsa_p384 rsa_sign cmac_kdf curves_mlkem tls12 aes_sha2 approved_coverage config_pref; do build $b; done
 cd /tmp/m
 for mode in on only; do res "tls13_handshake fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/tls13_handshake /tmp/m 2>&1 | grep 'TLS13 HANDSHAKE' | tail -1)"; done
 res "C acceptance" "$(GOFIPS_SO=/tmp/m/gofips.so GODEBUG=fips140=on /tmp/provider_acceptance 2>&1 | grep -E 'ALL CHECKS|FAIL' | tail -1)"
@@ -54,6 +54,7 @@ res "sha3_pbkdf2" "$(GODEBUG=fips140=on /tmp/sha3_pbkdf2 /tmp/m 2>&1 | grep -E '
 for mode in on only; do res "rsa_p384 fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/rsa_p384 /tmp/m 2>&1 | grep -E '^RSAP384:' | tail -1)"; done
 for mode in on only; do res "rsa_sign fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/rsa_sign /tmp/m 2>&1 | grep -E '^RSASIGN:' | tail -1)"; done
 for mode in on only; do res "cmac_kdf fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/cmac_kdf /tmp/m 2>&1 | grep -E '^CMACKDF:' | tail -1)"; done
+for mode in on only; do res "curves_mlkem fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/curves_mlkem /tmp/m 2>&1 | grep -E '^CURVESMLKEM:' | tail -1)"; done
 for mode in on only; do res "tls12 fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/tls12 /tmp/m 2>&1 | grep -E '^TLS12:' | tail -1)"; done
 for mode in on only; do res "aes_sha2 fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/aes_sha2 /tmp/m 2>&1 | grep -E '^AESSHA2:' | tail -1)"; done
 res "approved coverage" "$(GODEBUG=fips140=on /tmp/approved_coverage /tmp/m "$T/approved-algorithms.txt" 2>&1 | grep -E '^COVERAGE:' | tail -1)"

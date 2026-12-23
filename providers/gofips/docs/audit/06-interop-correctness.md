@@ -107,7 +107,7 @@ The `gofips-provider-suites` job (E-29), on amd64 and arm64, runs:
 - the differential suite (T1 to T13), regtest and guardtest;
 - SHA-3, PBKDF2 and streaming ECDSA; RSA verification, P-384 and
   certificate chains; RSA signing and TLS with RSA certificates; CMAC,
-  KBKDF and cSHAKE; TLS 1.2;
+  KBKDF and cSHAKE; EC curves, ECDSA hashes, Ed25519 and ML-KEM; TLS 1.2;
   the GCM nonce lifecycle and caller contract; the TLS 1.3 GCM unit tests
   and handshakes; each in `fips140=on` and `only`;
 - the build/mode matrix and release-binary scan;

@@ -40,14 +40,37 @@ func derTLV(tag byte, parts ...[]byte) []byte {
 
 var derNull = []byte{5, 0}
 
-// ecdsaAlgorithmID is ecdsa-with-SHA2 (RFC 5758), without parameters.
+// ecdsaAlgorithmID is ecdsa-with-SHA2 (RFC 5758) or id-ecdsa-with-sha3 (NIST),
+// without parameters. SHA-512/224 and SHA-512/256 have no identifier.
 func ecdsaAlgorithmID(md cryptoc.Hash) []byte {
-	arc := shaArc(md)
-	if arc == 0 {
+	sha2 := []byte{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3}
+	sha3 := []byte{0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3}
+	var oid []byte
+	switch md {
+	case cryptoc.SHA224:
+		oid = append(sha2, 1)
+	case cryptoc.SHA256:
+		oid = append(sha2, 2)
+	case cryptoc.SHA384:
+		oid = append(sha2, 3)
+	case cryptoc.SHA512:
+		oid = append(sha2, 4)
+	case cryptoc.SHA3_224:
+		oid = append(sha3, 9)
+	case cryptoc.SHA3_256:
+		oid = append(sha3, 10)
+	case cryptoc.SHA3_384:
+		oid = append(sha3, 11)
+	case cryptoc.SHA3_512:
+		oid = append(sha3, 12)
+	default:
 		return nil
 	}
-	return derTLV(0x30, derTLV(6, []byte{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, arc + 1}))
+	return derTLV(0x30, derTLV(6, oid))
 }
+
+// ed25519AlgorithmID is id-Ed25519 (RFC 8410), without parameters.
+var ed25519AlgorithmID = derTLV(0x30, derTLV(6, []byte{0x2b, 0x65, 0x70}))
 
 // rsaAlgorithmID is sha2WithRSAEncryption, or RSASSA-PSS with its parameters
 // if pss is set (RFC 4055).

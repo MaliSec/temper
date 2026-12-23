@@ -36,7 +36,8 @@ Changing either one, or loading another provider (including with
 | Hashes | SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, SHA-512/256, SHA3-224/256/384/512, SHAKE128, SHAKE256 |
 | MACs | HMAC with a SHA-2 or SHA-3 hash (keys of 112 bits or more) |
 | Key derivation | HKDF (see "APIs that bypass the provider"), PBKDF2 (salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3) |
-| Elliptic curve | P-256 and P-384: key generation, ECDH, ECDSA sign and verify (SHA-256, SHA-384, SHA-512) |
+| Elliptic curve | P-224, P-256, P-384 and P-521: key generation, ECDSA sign and verify (SHA-2, SHA-3), and ECDH except with P-224. Ed25519 key generation, sign and verify |
+| ML-KEM | ML-KEM-768 and ML-KEM-1024: key generation, encapsulation, decapsulation |
 | RSA | Signatures only: sign and verify, PKCS#1 v1.5 and PSS, SHA-256/384/512; signing with keys of 2048, 3072 or 4096 bits, verification with keys of 2048 bits or more |
 | Ciphers | AES-CBC and AES-CTR with 128, 192 and 256-bit keys; AES-128-GCM and AES-256-GCM; AES-192-GCM decryption |
 | Random | `crypto.randomBytes`, `crypto.randomUUID`, WebCrypto `getRandomValues` |
@@ -107,7 +108,8 @@ These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
   signing with a salt that is not of the hash length. Without a
   `saltLength`, PSS signing uses the hash length, not Node's documented
   maximum length.
-- Ed25519, X25519, P-521.
+- X25519, Ed448, X448, and EC curves other than P-224, P-256, P-384 and
+  P-521; key exchange with P-224.
 - ChaCha20-Poly1305, AES-ECB, AES-192-GCM encryption, scrypt.
 - PBKDF2 with a short salt or key, or with SHA-1; HMAC with a key under
   112 bits.
@@ -117,10 +119,10 @@ These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
 ## TLS
 
 TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret
-(RFC 7627), with P-256 or P-384 key exchange and server and client
-certificates that are ECDSA (P-256, P-384) or RSA (2048 bits or more), in
-chains signed with ECDSA or RSA (PKCS#1 v1.5 or PSS) and SHA-2. Most
-public HTTPS services meet this; the smoke test connects to
+(RFC 7627), with P-256, P-384 or P-521 key exchange and server and client
+certificates that are ECDSA (P-256, P-384, P-521), Ed25519 or RSA (2048
+bits or more), in chains signed with ECDSA, Ed25519 or RSA (PKCS#1 v1.5 or
+PSS) and SHA-2. Most public HTTPS services meet this; the smoke test connects to
 packages.wolfi.dev (TLS 1.3) and registry.npmjs.org (TLS 1.2) with
 verified chains. Session tickets and resumption work, as client and as
 server.
@@ -132,9 +134,8 @@ A connection fails when the server:
 
 - supports only TLS 1.1 or older, or TLS 1.2 without AES-GCM or without
   the extended master secret; or
-- presents a P-521 or Ed25519 certificate, or a chain with a SHA-1
-  signature, an RSA key under 2048 bits, or an RSA public exponent below
-  65537.
+- presents a chain with a SHA-1 signature, an RSA key under 2048 bits, or
+  an RSA public exponent below 65537.
 
 ## Use
 

@@ -93,4 +93,36 @@ typedef void (*OSSL_FUNC)(void);
 #define OSSL_SIGNATURE_PARAM_TLS_VERSION "tls-version"
 #endif
 
+/* SHAKE squeeze (3.3) */
+#ifndef OSSL_FUNC_DIGEST_SQUEEZE
+#define OSSL_FUNC_DIGEST_SQUEEZE 14
+#endif
+
+/* deterministic ECDSA (3.2), EdDSA instances (3.2), the message inits (3.4) and
+ * ML-KEM (3.5) */
+#ifndef OSSL_SIGNATURE_PARAM_NONCE_TYPE
+#define OSSL_SIGNATURE_PARAM_NONCE_TYPE "nonce-type"
+#endif
+#ifndef OSSL_SIGNATURE_PARAM_INSTANCE
+#define OSSL_SIGNATURE_PARAM_INSTANCE "instance"
+#endif
+#ifndef OSSL_SIGNATURE_PARAM_CONTEXT_STRING
+#define OSSL_SIGNATURE_PARAM_CONTEXT_STRING "context-string"
+#endif
+#ifndef OSSL_FUNC_SIGNATURE_QUERY_KEY_TYPES
+#define OSSL_FUNC_SIGNATURE_QUERY_KEY_TYPES 26
+#endif
+#ifndef OSSL_FUNC_SIGNATURE_SIGN_MESSAGE_INIT
+#define OSSL_FUNC_SIGNATURE_SIGN_MESSAGE_INIT 27
+#endif
+#ifndef OSSL_FUNC_SIGNATURE_VERIFY_MESSAGE_INIT
+#define OSSL_FUNC_SIGNATURE_VERIFY_MESSAGE_INIT 30
+#endif
+#ifndef OSSL_PKEY_PARAM_ML_KEM_SEED
+#define OSSL_PKEY_PARAM_ML_KEM_SEED "seed"
+#endif
+#ifndef OSSL_KEM_PARAM_IKME
+#define OSSL_KEM_PARAM_IKME "ikme"
+#endif
+
 #endif /* GOFIPS_DISPATCH_ABI_COMPAT_H */

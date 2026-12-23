@@ -27,7 +27,8 @@ provider interface.
 +--------------------------------------------------------------+
 | Go Cryptographic Module v1.0.0 (CMVP #5247)                    |
 |   SHA-2/3, HMAC, CMAC, HKDF, PBKDF2, KBKDF, TLS 1.2 KDF,       |
-|   AES-GCM, AES block, EC P-256/P-384, RSA signatures, CTR DRBG |
+|   AES block and modes, EC P-224 to P-521, Ed25519, ML-KEM,     |
+|   RSA signatures, CTR DRBG                                     |
 +--------------------------------------------------------------+
 ```
 
@@ -58,8 +59,9 @@ random generation executes inside the Go Cryptographic Module. The adapter
 does execute data handling around those calls: PKCS#7 padding for AES-CBC
 (the module does the chaining), RFC 8446 section 7.1 label construction for TLS13-KDF
 (spec-defined framing over the module's HKDF service), EC scalar
-validation (ScalarBaseMult over the module's P-256/P-384 arithmetic, fail-closed
-at import/export), and record-buffer placement for the one-shot AEAD
+validation (ScalarBaseMult over the module's EC arithmetic, fail-closed
+at import/export), the comparison of an expanded ML-KEM key with its seed,
+the concatenation of the two halves of a TLS hybrid key share, and record-buffer placement for the one-shot AEAD
 model. These are adapter plumbing over the module's primitives, not
 module services.
 

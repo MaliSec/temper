@@ -106,6 +106,36 @@ digest-sha512: 10 exports
   gofips_digest512_newctx
   gofips_digest512_settable_ctx_params
   gofips_digest512_update
+ed25519-keymgmt: 14 exports
+  gofips_ed25519_keymgmt_dup
+  gofips_ed25519_keymgmt_export
+  gofips_ed25519_keymgmt_free
+  gofips_ed25519_keymgmt_gen
+  gofips_ed25519_keymgmt_gen_cleanup
+  gofips_ed25519_keymgmt_gen_init
+  gofips_ed25519_keymgmt_get_params
+  gofips_ed25519_keymgmt_gettable_params
+  gofips_ed25519_keymgmt_has
+  gofips_ed25519_keymgmt_import
+  gofips_ed25519_keymgmt_key_types
+  gofips_ed25519_keymgmt_match
+  gofips_ed25519_keymgmt_new
+  gofips_ed25519_keymgmt_validate
+ed25519-sig: 14 exports
+  gofips_ed25519_sig_digest_init
+  gofips_ed25519_sig_dupctx
+  gofips_ed25519_sig_freectx
+  gofips_ed25519_sig_get_ctx_params
+  gofips_ed25519_sig_gettable_ctx_params
+  gofips_ed25519_sig_message_init
+  gofips_ed25519_sig_newctx
+  gofips_ed25519_sig_ph_message_init
+  gofips_ed25519_sig_ph_prehash_init
+  gofips_ed25519_sig_prehash_init
+  gofips_ed25519_sig_set_ctx_params
+  gofips_ed25519_sig_settable_ctx_params
+  gofips_ed25519_sig_sign
+  gofips_ed25519_sig_verify
 hmac-keymgmt: 9 exports
   gofips_hmac_keymgmt_dup
   gofips_hmac_keymgmt_export
@@ -194,6 +224,33 @@ mac: 12 exports
   gofips_mac_set_ctx_params
   gofips_mac_settable_ctx_params
   gofips_mac_update
+mlkem-kem: 9 exports
+  gofips_mlkem_kem_decapsulate
+  gofips_mlkem_kem_decapsulate_init
+  gofips_mlkem_kem_dupctx
+  gofips_mlkem_kem_encapsulate
+  gofips_mlkem_kem_encapsulate_init
+  gofips_mlkem_kem_freectx
+  gofips_mlkem_kem_newctx
+  gofips_mlkem_kem_set_ctx_params
+  gofips_mlkem_kem_settable_ctx_params
+mlkem-keymgmt: 16 exports
+  gofips_mlkem_keymgmt_dup
+  gofips_mlkem_keymgmt_export
+  gofips_mlkem_keymgmt_free
+  gofips_mlkem_keymgmt_gen
+  gofips_mlkem_keymgmt_gen_cleanup
+  gofips_mlkem_keymgmt_gen_set_params
+  gofips_mlkem_keymgmt_gen_settable_params
+  gofips_mlkem_keymgmt_get_params
+  gofips_mlkem_keymgmt_gettable_params
+  gofips_mlkem_keymgmt_has
+  gofips_mlkem_keymgmt_import
+  gofips_mlkem_keymgmt_key_types
+  gofips_mlkem_keymgmt_match
+  gofips_mlkem_keymgmt_set_params
+  gofips_mlkem_keymgmt_settable_params
+  gofips_mlkem_keymgmt_validate
 other:gofips_md5_refuse_get_params: 1 exports
   gofips_md5_refuse_get_params
 other:gofips_tls_caps_c: 1 exports
@@ -265,7 +322,7 @@ rsa-sig: 19 exports
   gofips_rsa_sig_sign_init
   gofips_rsa_sig_verify
   gofips_rsa_sig_verify_init
-sha3: 19 exports
+sha3: 20 exports
   gofips_sha3_224_get_params
   gofips_sha3_224_newctx
   gofips_sha3_256_get_params
@@ -285,6 +342,7 @@ sha3: 19 exports
   gofips_shake_256_get_params
   gofips_shake_256_newctx
   gofips_shake_settable_ctx_params
+  gofips_shake_squeeze
 sig: 19 exports
   gofips_sig_digest_sign
   gofips_sig_digest_sign_final

@@ -89,6 +89,13 @@ for (const key of [rsaKey,
   }
 }
 
+// ECDSA on the served curves, and Ed25519.
+for (const [type, opts, md] of [["ec", { namedCurve: "P-224" }, "sha256"], ["ec", { namedCurve: "P-521" }, "sha512"], ["ed25519", {}, null]]) {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync(type, opts);
+  const sig = crypto.sign(md, msg, privateKey);
+  assert.ok(crypto.verify(md, msg, publicKey, sig) && !crypto.verify(md, Buffer.from("x"), publicKey, sig), `${type} ${opts.namedCurve || ""} signature`);
+}
+
 // A refusal is a plain Error from OpenSSL, or (Node 26) a TypeError saying
 // the type is not supported, which Node decides by asking OpenSSL. Other
 // TypeErrors and RangeErrors are usage mistakes and would make a refusal
@@ -116,9 +123,10 @@ refused("RSA decryption", () => crypto.privateDecrypt(fs.readFileSync("/tls/rsa-
 refused("RSA signing with SHA-1", () => crypto.sign("sha1", msg, rsaKey));
 refused("RSA-PSS signing with a 33-byte salt", () => crypto.sign("sha256", msg, { key: rsaKey, padding: PSS, saltLength: 33 }));
 refused("privateEncrypt", () => crypto.privateEncrypt(rsaKey, Buffer.from("x")));
-refused("P-521", () => crypto.generateKeyPairSync("ec", { namedCurve: "P-521" }));
+refused("secp256k1", () => crypto.generateKeyPairSync("ec", { namedCurve: "secp256k1" }));
 refused("finite-field DH key pairs", () => crypto.generateKeyPairSync("dh", { group: "modp14" }));
-refused("Ed25519", () => crypto.generateKeyPairSync("ed25519"));
+refused("X25519", () => crypto.generateKeyPairSync("x25519"));
+refused("Ed448", () => crypto.generateKeyPairSync("ed448"));
 
 // The guard (temper-node-fips): APIs computed outside the module throw.
 assert.ok(globalThis[Symbol.for("temper.node-fips.guard")], "node-fips guard not loaded (NODE_OPTIONS)");

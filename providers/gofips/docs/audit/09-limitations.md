@@ -48,6 +48,25 @@ last_updated: 2026-12-23
   under OpenSSL 3 (page 06). Applications that call MD5 through Node's
   crypto fail on that call.
 
+## EC curves, Ed25519 and ML-KEM
+
+- P-224 is for signatures only: Go's `crypto/ecdh` has no P-224, although
+  the module does (E-49).
+- ML-KEM private keys are 64-byte seeds. An expanded private key without
+  its seed cannot be imported, and the expanded form cannot be read back
+  (E-49).
+- TLS uses ML-KEM only when both ends list a group for it: MLKEM768,
+  MLKEM1024 or SecP384r1MLKEM1024. None is in an OpenSSL default list. The
+  hybrids that are, X25519MLKEM768 and (in OpenSSL 4.0) SecP256r1MLKEM768,
+  are not served: X25519 is not in the module, and SecP256r1MLKEM768 would
+  replace P-256 as the default (E-49).
+- Hybrid keys exist only for a TLS handshake: they cannot be imported or
+  exported (E-49).
+- Default group lists still negotiate P-256. With a peer that has P-384 and
+  P-521 but not P-256, the connection can use P-521: when the peer prefers
+  it, or in TLS 1.2 when a client uses the default list of an OpenSSL
+  before 3.5, which has P-521 first. Set the group list to choose.
+
 ## RSA, P-384, PBKDF2 and SHA-3
 
 - RSA is for signatures only. Decryption, and with it TLS 1.2 RSA key
