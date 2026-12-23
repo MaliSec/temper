@@ -266,6 +266,8 @@ static void case_keys(void) {
     CHECK(same, "keys: written out as PEM by gofips, all eight values are unchanged");
     BIO_free(b);
     EVP_PKEY_free(back);
+    b = NULL;
+    back = NULL;
 
     int got = 1, leaked = 0;
     for (int i = 0; i < NV; i++) {
@@ -363,6 +365,13 @@ static void case_refused(void) {
           "refused: EVP_PKEY_sign with no digest set");
     CHECK(!sign_hash(g, "SHA2-256", PK1, NULL, h, 31, a) && !sign_hash(g, "SHA2-256", PSS, NULL, h, 48, a),
           "refused: EVP_PKEY_sign over input that is not a digest's length");
+    EVP_PKEY_CTX *sc = EVP_PKEY_CTX_new_from_pkey(G, g, NULL);
+    size_t need = 0;
+    CHECK(sc && EVP_PKEY_sign_init(sc) == 1 && EVP_PKEY_CTX_set_signature_md(sc, EVP_sha256()) == 1
+          && EVP_PKEY_sign(sc, NULL, &need, NULL, 0) == 1 && need == 256
+          && (need = sizeof a, EVP_PKEY_sign(sc, a, &need, NULL, 0) != 1),
+          "refused: EVP_PKEY_sign without input, after a size query without input succeeds");
+    EVP_PKEY_CTX_free(sc);
     memset(big, 0xAA, sizeof big);
     CHECK(!sign_msg(G, g, "SHA2-256", PK1, 99, ONESHOT, MSG, sizeof MSG, big, 255) && big[0] == 0xAA && big[254] == 0xAA,
           "refused: a short signature buffer, nothing written");

@@ -81,7 +81,7 @@ if (OUT / "sha3-pbkdf2-run.body").read_text().count("SHA3PBKDF2: ALL PASS") != 2
 if (OUT / "rsa-p384-run.body").read_text().count("RSAP384: ALL PASS") != 2:
     bad.append("rsa-p384-run.body: not both modes passed")
 _rsa = (OUT / "rsa-sign-run.body").read_text()
-if _rsa.count("RSASIGN: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestRSA", _rsa, re.M)) != 6 or "--- FAIL" in _rsa:
+if _rsa.count("RSASIGN: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestRSA", _rsa, re.M)) != 8 or "--- FAIL" in _rsa:
     bad.append("rsa-sign-run.body: not both modes passed")
 if (OUT / "tls12-run.body").read_text().count("TLS12: ALL PASS") != 2:
     bad.append("tls12-run.body: not both modes passed")

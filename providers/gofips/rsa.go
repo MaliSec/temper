@@ -629,12 +629,13 @@ func pssOptions(md, mgf1 cryptoc.Hash, salt int) *rsa.PSSOptions {
 }
 
 // rsaSignDigest serves every RSA sign path. digest is nil if the caller's
-// input does not fit the digest set on the ctx.
+// input does not fit the digest set on the ctx; a size query (sig nil) needs
+// no input.
 func rsaSignDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen *C.size_t, sigsize C.size_t) C.int {
 	s.mu.Lock()
 	k, md, mgf1, pad, salt, sign := s.key, s.md, s.mgf1, s.pad, s.salt, s.sign
 	s.mu.Unlock()
-	if !sign || k == nil || k.priv == nil || md == 0 || len(digest) != md.Size() || siglen == nil {
+	if !sign || k == nil || k.priv == nil || md == 0 || siglen == nil {
 		return 0
 	}
 	var opts *rsa.PSSOptions
@@ -656,7 +657,7 @@ func rsaSignDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen *C.size_t, 
 		*siglen = C.size_t(size)
 		return 1
 	}
-	if sigsize < C.size_t(size) {
+	if sigsize < C.size_t(size) || len(digest) != md.Size() {
 		return 0
 	}
 	var out []byte
