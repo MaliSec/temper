@@ -97,6 +97,18 @@ func TestAESOneNonceKind(t *testing.T) {
 	if _, err := g.randomNonces(); err == nil {
 		t.Error("a key that sealed records switched to generated nonces")
 	}
+	if g.retire() {
+		t.Error("a key that sealed records moved to TLS 1.2")
+	}
+	for i := 0; i < 200; i++ {
+		g := newTLS13GCM(testKey)
+		tls12, random := make(chan bool), make(chan bool)
+		go func() { tls12 <- g.retire() }()
+		go func() { _, err := g.randomNonces(); random <- err == nil }()
+		if <-tls12 == <-random {
+			t.Fatal("two ctx copies did not settle on exactly one kind of nonce")
+		}
+	}
 	r := &randomGCM{seals: gcmMaxRandomSeals}
 	if _, _, err := r.seal(nil, nil); err == nil {
 		t.Error("the limit of 2^32 generated nonces is not enforced")

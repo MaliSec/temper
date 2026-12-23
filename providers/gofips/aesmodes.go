@@ -50,8 +50,13 @@ func (c *ctrStream) xor(dst, src []byte) {
 }
 
 // counter is the counter block for the next byte.
-func (c *ctrStream) counter() []byte {
-	lo, carry := bits.Add64(binary.BigEndian.Uint64(c.iv[8:]), c.pos/aesBlock, 0)
+func (c *ctrStream) counter() []byte { return c.counterAt(c.pos / aesBlock) }
+
+// unused is the first counter block whose keystream is untouched.
+func (c *ctrStream) unused() []byte { return c.counterAt((c.pos + aesBlock - 1) / aesBlock) }
+
+func (c *ctrStream) counterAt(block uint64) []byte {
+	lo, carry := bits.Add64(binary.BigEndian.Uint64(c.iv[8:]), block, 0)
 	out := binary.BigEndian.AppendUint64(nil, binary.BigEndian.Uint64(c.iv[:8])+carry)
 	return binary.BigEndian.AppendUint64(out, lo)
 }
@@ -75,7 +80,7 @@ type aesModeCtx struct {
 	enc    bool
 	noPad  bool // CBC: PKCS#7 padding turned off
 	block  cipher.Block
-	iv0    []byte // the IV as set, restored by a re-init without one
+	iv0    []byte // the IV as set; CBC returns to it at a re-init without one
 	iv     []byte // CBC: the current chaining value
 	buf    []byte // CBC: input not yet processed
 	stream *ctrStream
@@ -87,13 +92,19 @@ func regGetAESMode(id uint64) *aesModeCtx {
 	return c
 }
 
-// restart puts the ctx at the start of a message under its IV.
-func (c *aesModeCtx) restart() {
+// restart begins a message. Without a new IV, CBC returns to the last one
+// and CTR continues with the next unused counter block, as in OpenSSL: from
+// the same counter it would repeat keystream.
+func (c *aesModeCtx) restart(newIV bool) {
+	iv := c.iv0
+	if c.stream != nil && !newIV {
+		iv = c.stream.unused()
+	}
 	c.buf = nil
-	c.iv = append([]byte(nil), c.iv0...)
+	c.iv = append([]byte(nil), iv...)
 	c.stream = nil
-	if c.ctr && c.block != nil && c.iv0 != nil {
-		c.stream = newCTRStream(c.block, c.iv0)
+	if c.ctr && c.block != nil && iv != nil {
+		c.stream = newCTRStream(c.block, iv)
 	}
 }
 
@@ -169,7 +180,7 @@ func aesModeInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, iv
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	noPad, ok := aesModeParams(c, params)
+	noPad, _, ok := aesModeParams(c, params)
 	if !ok {
 		return 0
 	}
@@ -193,7 +204,7 @@ func aesModeInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, iv
 		iv0 = append([]byte(nil), unsafe.Slice((*byte)(unsafe.Pointer(iv)), aesBlock)...)
 	}
 	c.noPad, c.block, c.iv0, c.enc = noPad, block, iv0, enc
-	c.restart()
+	c.restart(iv != nil)
 	return 1
 }
 
@@ -401,13 +412,7 @@ func gofips_aesmode_get_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 			case C.OSSL_CIPHER_PARAM_UPDATED_IV:
 				iv := c.iv
 				if c.stream != nil {
-					iv = c.stream.counter()
-					// As OpenSSL: once a block's keystream is in use, the
-					// counter shown is the next block's.
-					if c.stream.pos%aesBlock != 0 {
-						n := &ctrStream{iv: c.stream.iv, pos: c.stream.pos + aesBlock}
-						iv = n.counter()
-					}
+					iv = c.stream.unused()
 				}
 				ok = c.ivOut.set(p, 1, iv)
 			case C.OSSL_CIPHER_PARAM_TLS_MAC:
@@ -427,19 +432,23 @@ func gofips_aesmode_set_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		noPad, ok := aesModeParams(c, params)
+		noPad, skip, ok := aesModeParams(c, params)
 		if ok {
 			c.noPad = noPad
+			if skip && c.stream != nil {
+				c.stream = newCTRStream(c.block, c.stream.unused())
+			}
 		}
 		return boolInt(ok)
 	})
 }
 
-// aesModeParams reads the settable parameters without changing the ctx.
-func aesModeParams(c *aesModeCtx, params *C.OSSL_PARAM) (noPad, ok bool) {
+// aesModeParams reads the settable parameters without changing the ctx. skip
+// asks CTR to drop the rest of the current keystream block (num set to 0).
+func aesModeParams(c *aesModeCtx, params *C.OSSL_PARAM) (noPad, skip, ok bool) {
 	noPad = c.noPad
 	if params == nil {
-		return noPad, true
+		return noPad, false, true
 	}
 	for i := 0; i < paramCount(params); i++ {
 		p := paramAt(params, i)
@@ -447,24 +456,29 @@ func aesModeParams(c *aesModeCtx, params *C.OSSL_PARAM) (noPad, ok bool) {
 		switch C.GoString(p.key) {
 		case C.OSSL_CIPHER_PARAM_PADDING:
 			if !getUintParam(p, &v) {
-				return false, false
+				return false, false, false
 			}
 			noPad = v == 0
 		case C.OSSL_CIPHER_PARAM_KEYLEN:
 			if !getUintParam(p, &v) || v != uint64(c.keyLen) {
-				return false, false
+				return false, false, false
 			}
-		case C.OSSL_CIPHER_PARAM_NUM, C.OSSL_CIPHER_PARAM_TLS_MAC_SIZE:
+		case C.OSSL_CIPHER_PARAM_NUM:
 			if !getUintParam(p, &v) || v != 0 {
-				return false, false
+				return false, false, false
+			}
+			skip = true
+		case C.OSSL_CIPHER_PARAM_TLS_MAC_SIZE:
+			if !getUintParam(p, &v) || v != 0 {
+				return false, false, false
 			}
 		case C.OSSL_CIPHER_PARAM_TLS_VERSION:
 			// libssl's CBC record mode (MAC-then-encrypt, padding removed
 			// by the provider) is not served.
-			return false, false
+			return false, false, false
 		}
 	}
-	return noPad, true
+	return noPad, skip, true
 }
 
 //export gofips_aesmode_gettable_params

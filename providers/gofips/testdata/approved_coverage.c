@@ -28,6 +28,19 @@ static int fetchable(const char *op, const char *name) {
 static struct { char op[16], name[48]; int served; } rows[256];
 static int nrows;
 
+/* SP 5247 Table 6; the file must have one row for each */
+static const char *const TABLE6[] = {
+    "AES-CBC", "AES-CMAC", "AES-CTR", "AES-GCM", "Counter DRBG", "cSHAKE-128", "cSHAKE-256", "Deterministic ECDSA SigGen",
+    "ECDSA KeyGen", "ECDSA KeyVer", "ECDSA SigGen", "ECDSA SigVer", "EDDSA KeyGen", "EDDSA KeyVer", "EDDSA SigGen",
+    "EDDSA SigVer", "HMAC DRBG", "HMAC-SHA2-224", "HMAC-SHA2-256", "HMAC-SHA2-384", "HMAC-SHA2-512", "HMAC-SHA2-512/224",
+    "HMAC-SHA2-512/256", "HMAC-SHA3-224", "HMAC-SHA3-256", "HMAC-SHA3-384", "HMAC-SHA3-512", "KAS-ECC-SSC", "KDA HKDF",
+    "KDA OneStepNoCounter", "KDF SP800-108", "KDF SSH", "KTS-IFC", "ML-KEM EncapDecap", "ML-KEM KeyGen", "PBKDF", "RSA KeyGen",
+    "RSA SigGen", "RSA SigVer", "SHA2-224", "SHA2-256", "SHA2-384", "SHA2-512", "SHA2-512/224", "SHA2-512/256", "SHA3-224",
+    "SHA3-256", "SHA3-384", "SHA3-512", "SHAKE-128", "SHAKE-256", "TLS v1.2 KDF", "TLS v1.3 KDF",
+};
+#define NTABLE6 (sizeof TABLE6 / sizeof *TABLE6)
+static int seen[NTABLE6];
+
 static char *trim(char *s) {
     while (*s == ' ') s++;
     for (char *e = s + strlen(s); e > s && (e[-1] == ' ' || e[-1] == '\n'); ) *--e = 0;
@@ -60,6 +73,9 @@ int main(int argc, char **argv) {
         if (*line == '#' || *line == '\n') continue;
         for (int i = 0; i < 4; i++) { col[i] = p ? strsep(&p, "|") : ""; col[i] = trim(col[i]); }
         int served = !strcmp(col[1], "yes");
+        size_t k = 0;
+        while (k < NTABLE6 && strcmp(TABLE6[k], col[0])) k++;
+        if (k == NTABLE6 || seen[k]++) { printf("FAIL: %s is repeated or not in Table 6\n", col[0]); fails++; }
         if ((!served && strcmp(col[1], "no")) || (!served && !*col[3]) || (served && !*col[2])) {
             printf("FAIL: malformed row: %s\n", col[0]); fails++; continue;
         }
@@ -83,7 +99,9 @@ int main(int argc, char **argv) {
 #define X(label, T) T##_do_all_provided(G, all_##T, NULL);
     OPS(X)
 #undef X
-    if (yes + no < 40 || offered < 20) { printf("FAIL: only %d rows and %d offered algorithms\n", yes + no, offered); fails++; }
+    for (size_t k = 0; k < NTABLE6; k++)
+        if (!seen[k]) { printf("FAIL: no row for %s\n", TABLE6[k]); fails++; }
+    if (offered < 20) { printf("FAIL: only %d offered algorithms\n", offered); fails++; }
     if (fails) printf("COVERAGE: %d FAILURES\n", fails);
     else printf("COVERAGE: ALL PASS (%d algorithms: %d served, %d explained)\n", yes + no, yes, no);
     return fails != 0;

@@ -106,9 +106,28 @@ static void case_modes(void) {
         int l2 = 0, l3 = 0, f3 = 0;
         ok = EVP_EncryptInit_ex(x, NULL, NULL, NULL, NULL) == 1 && EVP_EncryptUpdate(x, a, &l, MSG, 21) == 1 && EVP_CIPHER_CTX_copy(y, x) == 1
              && EVP_EncryptUpdate(x, a + l, &l2, MSG + 21, 32) == 1 && EVP_EncryptFinal_ex(x, a + l + l2, &f) == 1
+             && EVP_EncryptInit_ex(z, NULL, NULL, NULL, NULL) == 1 && EVP_EncryptUpdate(z, w, &wl, MSG, 53) == 1 && EVP_EncryptFinal_ex(z, w + wl, &wf) == 1
              && l + l2 + f == wl + wf && memcmp(a, w, wl + wf) == 0
              && EVP_EncryptUpdate(y, b, &l3, MSG + 21, 32) == 1 && EVP_EncryptFinal_ex(y, b + l3, &f3) == 1 && memcmp(b, w + l, l3 + f3) == 0;
-        CHECK(ok, "%s: a re-init without an IV restarts the message, and a copy taken inside it finishes alike", n);
+        CHECK(ok, "%s: a re-init without an IV matches, and a copy taken inside it finishes alike", n);
+        ok = 1;
+        for (int i = 0; i < 24 && ok; i++) {
+            static const int used[] = {0, 1, 15, 16, 17, 33};
+            EVP_CIPHER_CTX *v[2] = {x, z};
+            unsigned char o[2][96], u[2][16];
+            int num[2], len[2] = {0, 0};
+            for (int j = 0; j < 2 && ok; j++) {
+                ok = EVP_CIPHER_CTX_reset(v[j]) == 1 && EVP_EncryptInit_ex(v[j], j ? d : g, NULL, KEY, IV) == 1
+                     && EVP_EncryptUpdate(v[j], o[j], &l, MSG, used[i % 6]) == 1
+                     && (i / 6 == 0 ? EVP_EncryptInit_ex(v[j], NULL, NULL, NULL, NULL)
+                         : i / 6 == 1 ? EVP_EncryptInit_ex(v[j], NULL, NULL, MSG, NULL)
+                         : i / 6 == 2 ? EVP_DecryptInit_ex(v[j], NULL, NULL, cbc ? KEY : NULL, NULL) : EVP_CIPHER_CTX_set_num(v[j], 0)) == 1
+                     && EVP_CIPHER_CTX_get_updated_iv(v[j], u[j], 16) == 1 && EVP_CipherUpdate(v[j], o[j], &len[j], MSG, 41) == 1;
+                num[j] = EVP_CIPHER_CTX_get_num(v[j]);
+            }
+            ok = ok && len[0] == len[1] && memcmp(o[0], o[1], len[0]) == 0 && memcmp(u[0], u[1], 16) == 0 && (cbc || num[0] == num[1]);
+        }
+        CHECK(ok, "%s: re-init without an IV, with or without a new key or direction, and num set to 0 match after any number of bytes", n);
         ok = EVP_EncryptInit_ex(x, NULL, NULL, NULL, IV) == 1 && EVP_EncryptInit_ex(z, NULL, NULL, NULL, IV) == 1
              && EVP_Cipher(x, a, MSG, 48) == 48 && EVP_Cipher(z, w, MSG, 48) > 0 && memcmp(a, w, 48) == 0;
         CHECK(ok, "%s: EVP_Cipher matches", n);
@@ -236,6 +255,25 @@ static void case_gcm(void) {
             if (ok != serve) { CHECK(0, "%s: a %d-byte tag is %s", n, t, serve ? "accepted" : "refused"); break; }
             if (t == 16) CHECK(1, "%s: tags of %s bytes are accepted, shorter ones refused", n, only ? "16" : "12 to 16");
         }
+        ok = 1;
+        for (int t = 12; t <= 16 && ok; t++) {
+            const EVP_CIPHER *c[2] = {g, d};
+            int n0[2], n1[2], n2[2];
+            for (int j = 0; j < 2 && ok; j++) {
+                EVP_CIPHER_CTX_reset(y);
+                ok = EVP_DecryptInit_ex(y, c[j], NULL, KEY, IV) == 1;
+                n0[j] = EVP_CIPHER_CTX_get_tag_length(y);
+                ok = ok && EVP_CIPHER_CTX_ctrl(y, EVP_CTRL_AEAD_SET_TAG, t, tag) == 1;
+                n1[j] = EVP_CIPHER_CTX_get_tag_length(y);
+                ok = ok && EVP_DecryptInit_ex(y, NULL, NULL, NULL, IV) == 1;
+                n2[j] = EVP_CIPHER_CTX_get_tag_length(y);
+            }
+            if (ok && (n0[0] != n0[1] || n1[0] != n1[1] || n2[0] != n2[1])) {
+                printf("  tag %d: gofips %d %d %d, default %d %d %d\n", t, n0[0], n1[0], n2[0], n0[1], n1[1], n2[1]);
+                ok = 0;
+            }
+        }
+        CHECK(ok, "%s: the tag length reported before and after setting a tag, and after a re-init, matches", n);
         EVP_CIPHER_CTX_free(x); EVP_CIPHER_CTX_free(y);
         EVP_CIPHER_free(d); EVP_CIPHER_free(g);
     }

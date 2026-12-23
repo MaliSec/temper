@@ -1443,6 +1443,7 @@ type gcmCtx struct {
 	aad        []byte   // additional authenticated data (TLS record header)
 	tag        []byte   // pending tag (encrypt-final sets; decrypt-final verifies)
 	tagIn      []byte   // caller-supplied tag for decrypt
+	tagLen     int      // length of the last tag set; kept across a re-init, 0 = none
 	sealed     bool     // a Seal/Open ran for the current nonce (ctx finalized)
 	sawData    bool     // a DATA update ran for the current nonce (one data update max)
 	keyFP      [32]byte // SHA-256 of the key: the nonce-guard's per-key identity
@@ -1554,7 +1555,7 @@ func gofips_cipher_dupctx(cctx C.uint64_t) C.uint64_t {
 			sealed: s.sealed,
 			keyFP:  s.keyFP, hasKeyFP: s.hasKeyFP,
 			aad: append([]byte(nil), s.aad...), buf: append([]byte(nil), s.buf...),
-			tagIn: append([]byte(nil), s.tagIn...), tag: append([]byte(nil), s.tag...),
+			tagIn: append([]byte(nil), s.tagIn...), tagLen: s.tagLen, tag: append([]byte(nil), s.tag...),
 			sawData: s.sawData,
 			key12:   append([]byte(nil), s.key12...), tls12: s.tls12, tlsAAD: append([]byte(nil), s.tlsAAD...),
 			sealedKeys: maps.Clone(s.sealedKeys)}
@@ -2049,7 +2050,13 @@ func cipher_get_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 			// static cipher); the TLS record layer calls it before
 			// each record's cipher pass.
 			dbg("cipher_get_ctx_params: taglen query")
-			if !setUint(p, 16) {
+			n := gcmTagSize
+			withLock(&ctx.mu, func() {
+				if !ctx.enc && ctx.tagLen != 0 {
+					n = ctx.tagLen
+				}
+			})
+			if !setUint(p, uint64(n)) {
 				ok = 0
 			}
 		case C.OSSL_CIPHER_PARAM_BLOCK_SIZE:
@@ -2137,7 +2144,7 @@ func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 			set := false
 			withLock(&ctx.mu, func() {
 				if !ctx.enc && !ctx.sealed && len(tag) >= gcmMinTag && len(tag) <= gcmTagSize {
-					ctx.tagIn, set = tag, true
+					ctx.tagIn, ctx.tagLen, set = tag, len(tag), true
 				}
 			})
 			if !set {
@@ -2151,11 +2158,8 @@ func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 			set := false
 			withLock(&ctx.mu, func() {
 				if ctx.algKeyLen == 24 || len(fixed) != 4 || len(ctx.key12) == 0 || ctx.tls12 != nil ||
-					(ctx.aead != nil && (ctx.aead.used() || ctx.aead.isRetired())) {
+					(ctx.aead != nil && !ctx.aead.retire()) {
 					return
-				}
-				if ctx.aead != nil {
-					ctx.aead.retire()
 				}
 				t, err := newTLS12GCM(ctx.key12, fixed)
 				if err != nil {
