@@ -38,8 +38,8 @@ evidence each release attaches (audit page 10).
   through the module's TLS 1.3 GCM service. `tls12.go`, the TLS 1.2 KDF
   (TLS1-PRF) and TLS 1.2 GCM records. `hmac_pkey.go`, HMAC as a key and a
   signature (the TLS 1.3 PSK binder).
-- `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA public keys and
-  RSA signature verification.
+- `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA keys and RSA
+  signatures.
 - `debug_tag.go`, `debug_release.go`, the debug-trace switch: on only in a
   `-tags gofips_debug` build.
 - `openssl-gofips.cnf`, the gofips-only OpenSSL config the `-fips` images
@@ -90,19 +90,22 @@ evidence bundle). Emulation shows functional correctness only.
    enforces the record counter itself (see "AES-GCM"), and AES-128/256-CBC
    for session tickets (without `fips=yes`).
 4. EC P-256 and P-384: key generation, ECDH, ECDSA.
-5. RSA signature verification (PKCS#1 v1.5 and PSS) with keys the module
-   approves. No RSA private keys.
+5. RSA signatures, PKCS#1 v1.5 and PSS, with SHA-256/384/512 and imported
+   keys the module approves (2048 bits or more, e of 65537 or more).
+   Private keys are 2048, 3072 or 4096 bits, the sizes CAVP tested. A
+   private key needs its two primes; the CRT values are optional and are
+   checked against d.
 6. TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret,
    through libssl as client and server, with session tickets and
-   resumption, including public endpoints with RSA certificate chains.
+   resumption, and with ECDSA or RSA certificates on either side.
    TLS 1.2 uses the module's TLS 1.2 KDF and TLS 1.2 GCM (see "TLS 1.2").
 
 Each has known-vector or differential evidence against the default
 provider in the release's evidence bundle, and the provider's
 per-operation counters record the operations it served. Fail-closed
-surface: MD5, X25519, ChaCha20-Poly1305, P-521, RSA private-key
-operations, TLS 1.1 and older, and TLS 1.2 CBC suites are not served; the
-full list is audit page 03. SHA-1 is registered as an explicitly
+surface: MD5, X25519, ChaCha20-Poly1305, P-521, RSA encryption,
+decryption and key generation, TLS 1.1 and older, and TLS 1.2 CBC suites
+are not served; the full list is audit page 03. SHA-1 is registered as an explicitly
 non-approved digest (`fips=no`): it runs outside the validated module, for
 non-security identifiers only, and is not accepted by HMAC, HKDF, PBKDF2
 or a signature.

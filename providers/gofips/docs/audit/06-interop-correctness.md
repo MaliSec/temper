@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 06 Interoperability and correctness
@@ -106,9 +106,9 @@ The `gofips-provider-suites` job (E-29), on amd64 and arm64, runs:
 - OpenSSL 3 and 4 in one process (E-44);
 - the differential suite (T1 to T13), regtest and guardtest;
 - SHA-3, PBKDF2 and streaming ECDSA; RSA verification, P-384 and
-  certificate chains; TLS 1.2; the GCM nonce lifecycle and caller
-  contract; the TLS 1.3 GCM unit tests and handshakes; each in
-  `fips140=on` and `only`;
+  certificate chains; RSA signing and TLS with RSA certificates; TLS 1.2;
+  the GCM nonce lifecycle and caller contract; the TLS 1.3 GCM unit tests
+  and handshakes; each in `fips140=on` and `only`;
 - the build/mode matrix and release-binary scan;
 - the EC boundary corpus;
 - the legacy-ctor routing gate (E-35);

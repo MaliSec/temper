@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 12 Traceability and reproduction
@@ -29,6 +29,7 @@ last_updated: 2026-11-19
 | EC scalar boundary + cross-provider round trips (03) | ecboundary C1-C11, X1-X2, P0-P5 | E-34 |
 | Panic containment, all exported families (05) | panictest + inventory | E-34 |
 | Documented commands work on a clean checkout | docclean | E-34 |
+| RSA signatures by imported keys the module approves; RSA certificates in TLS (03, 08) | rsa_sign.c, rsa_test.go | E-46 |
 | Release evidence is from the shipped provider, both architectures | evidence bundle, gofips-shipped.txt | E-43 |
 | arm64 native suites; qemu record functional only (10) | suites-aarch64/, arm64-evidence.txt | E-41, E-12 |
 | RAND reaches module DRBG, fips140=on (11) | source + logs | E-10, E-09 |
@@ -86,6 +87,11 @@ providers/gofips/testdata/node-integration/run-x509-digest.sh \
 cc -o diff-suite providers/gofips/testdata/differential_repro.c \
   $(pkg-config --cflags --libs openssl)
 for t in 1 2 3 4 5 6 7 8 9 10 11 12 13; do ./diff-suite <dir-with-gofips.so> $t; done
+
+# RSA signing and TLS with RSA certificates (E-46)
+cc providers/gofips/testdata/rsa_sign.c -o rsa_sign \
+  $(pkg-config --cflags --libs openssl)
+GODEBUG=fips140=on ./rsa_sign <dir-with-gofips.so>
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \

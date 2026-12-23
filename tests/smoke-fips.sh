@@ -13,8 +13,10 @@ trap 'rm -rf "$dir"' EXIT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
-# An RSA certificate and key, which the images must refuse to serve.
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+# An RSA certificate and key, to sign with and serve; and a ciphertext the
+# images must refuse to decrypt.
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -keyout "$dir/rsa-key.pem" -out "$dir/rsa-cert.pem" 2>/dev/null
 printf temper-fips | openssl pkeyutl -encrypt -certin -inkey "$dir/rsa-cert.pem" \
   -pkeyopt rsa_padding_mode:oaep -out "$dir/rsa-oaep.bin"

@@ -180,6 +180,19 @@ jobs:
           done
           [ "$(grep -c 'RSAP384: ALL PASS' /tmp/gofips-rsa-p384.log)" = 2 ]
 
+      - name: RSA signing with imported keys, TLS with RSA certificates (fips140=on and only)
+        run: |
+          set -o pipefail
+          cc -o /tmp/rsa_sign providers/gofips/testdata/rsa_sign.c \
+            $(pkg-config --cflags openssl) $(pkg-config --libs openssl)
+          for mode in on only; do
+            GODEBUG=fips140=$mode /tmp/rsa_sign /tmp/modematrix 2>&1 | tee -a /tmp/gofips-rsa-sign.log
+            # The module's service indicator for each signature served.
+            (cd providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false \
+              -ldflags=-checklinkname=0 -count=1 -run '^TestRSA' -v .) 2>&1 | tee -a /tmp/gofips-rsa-sign.log
+          done
+          [ "$(grep -c 'RSASIGN: ALL PASS' /tmp/gofips-rsa-sign.log)" = 2 ]
+
       - name: TLS 1.2 KDF, GCM records, handshakes and refusals (fips140=on and only)
         run: |
           set -o pipefail
@@ -360,6 +373,7 @@ jobs:
             /tmp/gofips-audreg-compat.log
             /tmp/gofips-sha3-pbkdf2.log
             /tmp/gofips-rsa-p384.log
+            /tmp/gofips-rsa-sign.log
             /tmp/gofips-tls12.log
             /tmp/gofips-dual-openssl.log
             /tmp/gofips-oe.txt

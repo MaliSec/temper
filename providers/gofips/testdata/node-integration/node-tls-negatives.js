@@ -7,7 +7,7 @@
 //   3. TLS 1.1
 //   4. X25519 only (client ctx creation refuses, no fallback)
 //   5. X25519MLKEM768 only
-//   6. RSA-only sigalgs (the server holds no RSA key; gofips has none)
+//   6. RSA-only sigalgs (the server holds only an ECDSA key)
 // A baseline TLS 1.3 connection must connect and carry traffic, so the
 // refusals are not a broken server.
 //
@@ -77,7 +77,7 @@ async function main() {
   gate('X25519MLKEM768-only group blocked (ctx creation refuses)', mlkem.startsWith('blocked'), mlkem);
 
   const pss = await attempt(port, { sigalgs: 'RSA-PSS-RSA-SHA256:RSA-PKCS1-RSA-SHA256' }, 'rsa-pss', 8000);
-  gate('RSA-only sigalgs blocked (no RSA signing key)', pss.startsWith('blocked'), pss);
+  gate('RSA-only sigalgs blocked (the server holds only an ECDSA key)', pss.startsWith('blocked'), pss);
 
   // Every blocked case resolved before secureConnect, so none reached
   // application data.

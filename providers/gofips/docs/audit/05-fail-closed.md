@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 05 Fail-closed security case
@@ -17,7 +17,7 @@ GCM detail is on page 03.
 | N2 | MD5 fetch, default absent | createHash('md5') throws | E-14 |
 | N3/N4 | ChaCha20 fetch / RSA key generation | refused | E-03 |
 | N5 | TLS 1.2 CBC-only or non-EMS peer; TLS 1.1 client | refused | E-42, E-13 |
-| N6-N8 | ChaCha ciphers / X25519 / RSA-only sigalgs (no RSA signing key) | refused | E-13 |
+| N6-N8 | ChaCha ciphers / X25519 / RSA-only sigalgs (the server holds only an ECDSA key) | refused | E-13 |
 | N9/N10 | Module missing / conf without a provider | CSPRNG assert rc=134/139 | E-14 |
 | N11 | GODEBUG=fips140=off | init refuses; no boot | E-14 |
 | N12/N13 | Tampered verify / compat MD5 | refused / failed | E-03, E-12, E-14 |
@@ -26,7 +26,7 @@ GCM detail is on page 03.
 | N16 | SHA-1 fetched with `fips=yes`; HMAC with SHA-1 | refused | E-01, E-14 |
 | N17 | SHA-1 under `GODEBUG=fips140=only` | fetch succeeds, init fails cleanly, no hang | E-37 (strict-mode runs) |
 | N18 | PBKDF2 outside SP 800-132 (short salt or key, SHA-1, no digest, iterations of 0 or less); SHAKE with no output length | refused | E-39 |
-| N19 | RSA: private-key operations, encryption, a non-approved key, a PSS salt longer than the hash; EC: P-521, explicit curve parameters | refused | E-40 |
+| N19 | RSA: decryption, encryption, key generation, a non-approved or inconsistent key, a private key of an untested size, SHA-1, a PSS salt longer than the hash; EC: P-521, explicit curve parameters | refused | E-40, E-46 |
 
 ## ABI paths and the exclusive-configuration boundary
 

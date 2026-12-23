@@ -18,6 +18,7 @@
 #include <openssl/provider.h>
 #include <openssl/core_names.h>
 #include <openssl/params.h>
+#include <openssl/param_build.h>
 #include <openssl/err.h>
 #include <openssl/bn.h>
 #include <openssl/rsa.h>
@@ -210,8 +211,57 @@ int main(int argc, char **argv) {
     PROBE("rsa-sig verify with no digest set", rvc && EVP_PKEY_verify_init(rvc) && EVP_PKEY_verify(rvc, nb, sizeof nb, nb, 32));
     PROBE("rsa-sig pss saltlen junk", rvc && EVP_PKEY_CTX_set_rsa_padding(rvc, RSA_PKCS1_PSS_PADDING) > 0
                                       && EVP_PKEY_CTX_set_rsa_pss_saltlen(rvc, -99));
-    PROBE("rsa-sig sign init", rvc && EVP_PKEY_sign_init(rvc));
+    PROBE("rsa-sig sign init with a public key", rvc && EVP_PKEY_sign_init(rvc));
     EVP_PKEY_CTX_free(rvc);
+    BIGNUM *pv[8] = {bn_n, bn_e};
+    static const char *pn[8] = {"n", "e", "d", "rsa-factor1", "rsa-factor2", "rsa-exponent1", "rsa-exponent2", "rsa-coefficient1"};
+    OSSL_LIB_CTX *D = OSSL_LIB_CTX_new();
+    OSSL_PROVIDER *dp = OSSL_PROVIDER_load(D, "default");
+    EVP_PKEY *def = EVP_PKEY_Q_keygen(D, NULL, "RSA", (size_t)2048), *rsk = NULL, *junk = NULL;
+    OSSL_PARAM_BLD *jb = OSSL_PARAM_BLD_new(), *rsb = OSSL_PARAM_BLD_new();
+    BIGNUM *rsv[8] = {0};
+    for (int i = 0; i < 8; i++) {
+        if (i > 1) pv[i] = bn_n;
+        OSSL_PARAM_BLD_push_BN(jb, pn[i], pv[i]);
+        EVP_PKEY_get_bn_param(def, pn[i], &rsv[i]);
+        OSSL_PARAM_BLD_push_BN(rsb, pn[i], rsv[i]);
+    }
+    OSSL_PARAM *jp = OSSL_PARAM_BLD_to_param(jb), *rsp = OSSL_PARAM_BLD_to_param(rsb);
+    rc = EVP_PKEY_CTX_new_from_name(G, "RSA", NULL);
+    PROBE("rsa-keymgmt fromdata garbage private values", EVP_PKEY_fromdata_init(rc) && EVP_PKEY_fromdata(rc, &junk, EVP_PKEY_KEYPAIR, jp) > 0);
+    PROBE("rsa-keymgmt fromdata private key", EVP_PKEY_fromdata(rc, &rsk, EVP_PKEY_KEYPAIR, rsp) > 0);
+    EVP_PKEY_CTX_free(rc);
+    rexp = NULL;
+    PROBE("rsa-keymgmt export todata private", rsk && EVP_PKEY_todata(rsk, EVP_PKEY_KEYPAIR, &rexp));
+    OSSL_PARAM_free(rexp);
+    EVP_PKEY *rsd = rsk ? EVP_PKEY_dup(rsk) : NULL;
+    PROBE("rsa-keymgmt dup private", rsd != NULL);
+    EVP_PKEY_free(rsd);
+    unsigned char rso[256];
+    size_t rsl = sizeof rso;
+    rvc = rsk ? EVP_PKEY_CTX_new_from_pkey(G, rsk, NULL) : NULL;
+    PROBE("rsa-sig sign with no digest set", rvc && EVP_PKEY_sign_init(rvc) > 0 && EVP_PKEY_sign(rvc, rso, &rsl, nb, 32) > 0);
+    rsl = 3;
+    PROBE("rsa-sig sign short buffer", rvc && EVP_PKEY_CTX_set_signature_md(rvc, EVP_sha256()) > 0 && EVP_PKEY_sign(rvc, rso, &rsl, nb, 32) > 0);
+    rsl = sizeof rso;
+    PROBE("rsa-sig sign nil tbs", rvc && EVP_PKEY_sign(rvc, rso, &rsl, NULL, 32) > 0);
+    PROBE("rsa-sig sign wrong tbs length", rvc && EVP_PKEY_sign(rvc, rso, &rsl, nb, 7) > 0);
+    PROBE("rsa-sig sign size query", rvc && EVP_PKEY_sign(rvc, NULL, &rsl, nb, 32) > 0);
+    EVP_PKEY_CTX_free(rvc);
+    EVP_MD_CTX *rs = EVP_MD_CTX_new();
+    rsl = sizeof rso;
+    PROBE("rsa-sig digestsign nil tbs", rsk && EVP_DigestSignInit_ex(rs, NULL, "SHA2-256", G, NULL, rsk, NULL) > 0
+                                        && EVP_DigestSign(rs, rso, &rsl, NULL, 9) > 0);
+    PROBE("rsa-sig digestsign update nil-in nonzero len", rsk && EVP_DigestSignInit_ex(rs, NULL, "SHA2-256", G, NULL, rsk, NULL) > 0
+                                                          && EVP_DigestSignUpdate(rs, NULL, 4) > 0);
+    PROBE("rsa-sig digestsign final", EVP_DigestSignFinal(rs, rso, &rsl) > 0);
+    EVP_MD_CTX_free(rs);
+    for (int i = 0; i < 8; i++) BN_free(rsv[i]);
+    OSSL_PARAM_free(jp); OSSL_PARAM_free(rsp);
+    OSSL_PARAM_BLD_free(jb); OSSL_PARAM_BLD_free(rsb);
+    EVP_PKEY_free(def); EVP_PKEY_free(rsk); EVP_PKEY_free(junk);
+    OSSL_PROVIDER_unload(dp);
+    OSSL_LIB_CTX_free(D);
     EVP_PKEY_free(rk);
     BN_free(bn_n);
     BN_free(bn_e);

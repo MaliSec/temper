@@ -4,8 +4,9 @@
  *
  *   rsa      keys of 2048/3072/4096 bits signed by the default provider
  *            (PKCS#1 v1.5 and PSS, SHA-256/384/512) verify in gofips;
- *            tampering, SHA-1, wrong salt lengths and every RSA private-key
- *            operation are refused.
+ *            tampering, SHA-1, wrong salt lengths, signing with a public
+ *            key, encryption and key generation are refused. rsa_sign.c
+ *            covers signing.
  *   p384     key generation, ECDH and ECDSA interoperate with the default
  *            provider; P-521 and explicit curve parameters are refused.
  *   chains   X509_verify_cert in gofips over three-certificate chains that
@@ -221,16 +222,18 @@ static void case_rsa(void) {
             EVP_PKEY_free(pk);
 
             pc = EVP_PKEY_CTX_new_from_pkey(G, g, NULL);
-            CHECK(pc && EVP_PKEY_sign_init(pc) != 1, "rsa: signing is refused (no RSA private-key operations)");
+            CHECK(pc && EVP_PKEY_sign_init(pc) != 1, "rsa: signing with a public key is refused");
             EVP_PKEY_CTX_free(pc);
             pc = EVP_PKEY_CTX_new_from_pkey(G, g, NULL);
             CHECK(pc && EVP_PKEY_encrypt_init(pc) != 1, "rsa: encryption is refused");
             EVP_PKEY_CTX_free(pc);
-            /* libcrypto keeps a refused private key as a legacy key; no
-             * operation on it may succeed */
             EVP_PKEY *gp = priv_in(G, k);
-            CHECK(gp == NULL || sign(G, gp, "SHA2-256", RSA_PKCS1_PADDING, 0, sig) == 0,
-                  "rsa: a private key cannot sign (%s)", gp ? "kept as a legacy key" : "not imported");
+            size_t gn = gp ? sign(G, gp, "SHA2-256", RSA_PKCS1_PADDING, 0, sig) : 0;
+            CHECK(gn && verify(D, k, "SHA2-256", RSA_PKCS1_PADDING, 0, 0, MSG, sig, gn),
+                  "rsa: the private key signs, and the default provider verifies it");
+            pc = gp ? EVP_PKEY_CTX_new_from_pkey(G, gp, NULL) : NULL;
+            CHECK(pc && EVP_PKEY_decrypt_init(pc) != 1, "rsa: decryption is refused");
+            EVP_PKEY_CTX_free(pc);
             EVP_PKEY_free(gp);
             gp = EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)2048);
             CHECK(gp == NULL, "rsa: key generation is refused");

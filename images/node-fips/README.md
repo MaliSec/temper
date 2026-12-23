@@ -37,7 +37,7 @@ Changing either one, or loading another provider (including with
 | MACs | HMAC with a SHA-2 or SHA-3 hash (keys of 112 bits or more) |
 | Key derivation | HKDF (see "APIs that bypass the provider"), PBKDF2 (salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3) |
 | Elliptic curve | P-256 and P-384: key generation, ECDH, ECDSA sign and verify (SHA-256, SHA-384, SHA-512) |
-| RSA | Signature verification only: PKCS#1 v1.5 and PSS, SHA-256/384/512, keys of 2048 bits or more |
+| RSA | Signatures only: sign and verify, PKCS#1 v1.5 and PSS, SHA-256/384/512; signing with keys of 2048, 3072 or 4096 bits, verification with keys of 2048 bits or more |
 | Ciphers | AES-128-GCM, AES-256-GCM; AES-128-CBC, AES-256-CBC (outside the claim: registered without `fips=yes`) |
 | Random | `crypto.randomBytes`, `crypto.randomUUID`, WebCrypto `getRandomValues` |
 | TLS | TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret; see below |
@@ -99,10 +99,14 @@ the HMAC key.
 These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
 
 - MD5, MD4, RIPEMD-160, SHA-224, SHA-512/256, BLAKE2.
-- RSA private keys (signing, decryption, key generation) and RSA encryption.
-- RSA verification with a key under 2048 bits or a public exponent below
-  65537, or PSS with a salt longer than the hash (all non-approved in the
-  module).
+- RSA encryption, decryption and key generation.
+- RSA signing or verification with SHA-1, a key under 2048 bits or a public
+  exponent below 65537, or PSS with a salt longer than the hash (all
+  non-approved in the module).
+- RSA private keys of sizes other than 2048, 3072 and 4096 bits, and PSS
+  signing with a salt that is not of the hash length. Without a
+  `saltLength`, PSS signing uses the hash length, not Node's documented
+  maximum length.
 - Ed25519, X25519, P-521.
 - ChaCha20-Poly1305, AES-CTR, scrypt.
 - PBKDF2 with a short salt or key, or with SHA-1; HMAC with a key under
@@ -113,22 +117,24 @@ These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
 ## TLS
 
 TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret
-(RFC 7627), with P-256 or P-384 key exchange and server certificates that
-are ECDSA (P-256, P-384) or RSA (2048 bits or more), in chains signed with
-ECDSA or RSA (PKCS#1 v1.5 or PSS) and SHA-2. Most public HTTPS services meet
-this; the smoke test connects to packages.wolfi.dev (TLS 1.3) and
-registry.npmjs.org (TLS 1.2) with verified chains. Session tickets and
-resumption work, as client and as server.
+(RFC 7627), with P-256 or P-384 key exchange and server and client
+certificates that are ECDSA (P-256, P-384) or RSA (2048 bits or more), in
+chains signed with ECDSA or RSA (PKCS#1 v1.5 or PSS) and SHA-2. Most
+public HTTPS services meet this; the smoke test connects to
+packages.wolfi.dev (TLS 1.3) and registry.npmjs.org (TLS 1.2) with
+verified chains. Session tickets and resumption work, as client and as
+server.
+
+An RSA certificate the image itself presents, as server or client, needs a
+key of 2048, 3072 or 4096 bits.
 
 A connection fails when the server:
 
 - supports only TLS 1.1 or older, or TLS 1.2 without AES-GCM or without
-  the extended master secret;
+  the extended master secret; or
 - presents a P-521 or Ed25519 certificate, or a chain with a SHA-1
   signature, an RSA key under 2048 bits, or an RSA public exponent below
-  65537;
-- requires a client certificate with an RSA key (this image can hold only
-  ECDSA private keys).
+  65537.
 
 ## Use
 
@@ -152,8 +158,8 @@ Check a container's provider set:
       'console.log(require("fs").readFileSync("/proc/self/maps","utf8").includes("gofips.so"))'
 
 `tests/smoke-node-fips.js` checks the served and refused lists above, except
-the extended master secret requirement and the RSA verification limits,
-which the provider suites check.
+the extended master secret requirement and the RSA key limits, which the
+provider suites check.
 
 ## Tags
 

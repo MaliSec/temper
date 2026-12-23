@@ -65,28 +65,30 @@ These raise `ValueError`:
 reports them unconditionally.
 
 `ssl` refuses TLS 1.1 and below, TLS 1.2 CBC suites and TLS 1.2 without
-the extended master secret, RSA private keys, and curves other than P-256
-and P-384.
+the extended master secret, RSA keys under 2048 bits, and curves other
+than P-256 and P-384.
 
 ## TLS
 
 TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret
-(RFC 7627), with P-256 or P-384 key exchange and server certificates that
-are ECDSA (P-256, P-384) or RSA (2048 bits or more), in chains signed with
-ECDSA or RSA (PKCS#1 v1.5 or PSS) and SHA-2. Most public HTTPS services meet
-this; the smoke test connects to packages.wolfi.dev (TLS 1.3) and
-registry.npmjs.org (TLS 1.2) with verified chains. Session tickets and
-resumption work, as client and as server.
+(RFC 7627), with P-256 or P-384 key exchange and server and client
+certificates that are ECDSA (P-256, P-384) or RSA (2048 bits or more), in
+chains signed with ECDSA or RSA (PKCS#1 v1.5 or PSS) and SHA-2. Most
+public HTTPS services meet this; the smoke test connects to
+packages.wolfi.dev (TLS 1.3) and registry.npmjs.org (TLS 1.2) with
+verified chains. Session tickets and resumption work, as client and as
+server.
+
+An RSA certificate the image itself presents, as server or client, needs a
+key of 2048, 3072 or 4096 bits.
 
 A connection fails when the server:
 
 - supports only TLS 1.1 or older, or TLS 1.2 without AES-GCM or without
-  the extended master secret;
+  the extended master secret; or
 - presents a P-521 or Ed25519 certificate, or a chain with a SHA-1
   signature, an RSA key under 2048 bits, or an RSA public exponent below
-  65537;
-- requires a client certificate with an RSA key (this image can hold only
-  ECDSA private keys).
+  65537.
 
 ## Use
 
@@ -94,7 +96,9 @@ A connection fails when the server:
     COPY --chown=65532:65532 app/ /app/
     ENTRYPOINT ["/usr/bin/python3.14", "/app/main.py"]
 
-`tests/smoke-python-fips.py` checks the served and refused lists above.
+`tests/smoke-python-fips.py` checks the served and refused lists above,
+except the extended master secret requirement and the RSA key limit, which
+the provider suites check.
 
 ## fork()
 

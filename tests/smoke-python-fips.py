@@ -155,11 +155,19 @@ for label, ctx in (("a P-521 key exchange", p521), ("TLS 1.1", tls11)):
     except (ssl.SSLError, ConnectionError):
         pass
 listener.close()
-try:
-    ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain("/tls/rsa-cert.pem", "/tls/rsa-key.pem")
-    raise AssertionError("an RSA private key must be refused")
-except ssl.SSLError:
-    pass
+# An RSA certificate, in TLS 1.3 and TLS 1.2.
+srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+srv_ctx.load_cert_chain("/tls/rsa-cert.pem", "/tls/rsa-key.pem")
+listener = socket.create_server(("127.0.0.1", 0))
+port = listener.getsockname()[1]
+threading.Thread(target=serve, args=(2,), daemon=True).start()
+for version in (ssl.TLSVersion.TLSv1_3, ssl.TLSVersion.TLSv1_2):
+    ctx = ssl.create_default_context(cafile="/tls/rsa-cert.pem")
+    ctx.maximum_version = version
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
+        with ctx.wrap_socket(raw, server_hostname="localhost") as c:
+            assert c.recv(5) == b"hello" and c.version() == version.name.replace("_", "."), c.version()
+listener.close()
 
 # A public endpoint with an RSA certificate and an RSA chain, verified.
 tls = "SKIPPED (SMOKE_NO_NETWORK=1)"
@@ -225,4 +233,4 @@ r = subprocess.run([sys.executable, "-c", "import multiprocessing as m; print(m.
                    capture_output=True, text=True)
 assert r.stdout.split() == ["forkserver", "forkserver"], "multiprocessing start method: " + r.stdout + r.stderr
 
-print(f"smoke ok: python-fips {sys.version.split()[0]} (gofips serves hashlib/hmac/ssl; local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused); {tls}; md5, sha224, blake2, short-salt pbkdf2, P-521, RSA private keys refused; no TLS 1.1 in the base; no legacy; multiprocessing forkserver)")
+print(f"smoke ok: python-fips {sys.version.split()[0]} (gofips serves hashlib/hmac/ssl; local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused); local TLS with an RSA certificate; {tls}; md5, sha224, blake2, short-salt pbkdf2, P-521 refused; no TLS 1.1 in the base; no legacy; multiprocessing forkserver)")

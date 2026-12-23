@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 03 Cryptographic service map
@@ -37,8 +37,8 @@ have their own sections below.
 | EC keymgmt (P-256, P-384) | crypto/ecdh, crypto/ecdsa | Key Generation; ECDSA KeyGen, FIPS 186-5 (A6650, A8668). Named curves only: explicit curve parameters are refused. | E-03, E-40 |
 | ECDH (P-256, P-384) | crypto/ecdh | Key Agreement; KAS-ECC-SSC SP 800-56Ar3 (A6650, A8668) | E-03, E-40 |
 | ECDSA (P-256, P-384) | crypto/ecdsa SignASN1, VerifyASN1 | Digital Signature; ECDSA SigGen/SigVer, FIPS 186-5 (A6650, A8668), with SHA-256, SHA-384 or SHA-512; one-shot and streaming (EVP_DigestSign/VerifyUpdate) | E-03, E-39, E-40 |
-| RSA keymgmt | none (holds the public key) | No service of its own: imports RSA public keys (under the RSA and RSA-PSS names) for verification. Private keys, key generation and keys with RSA-PSS restrictions are refused. | E-40 |
-| RSA signature (verify only) | crypto/rsa VerifyPKCS1v15, VerifyPSS | Digital Signature; RSA SigVer, FIPS 186-5 (A6650: PKCS#1 v1.5 and PSS, moduli 2048, 3072 and 4096, e = 65537 tested). Refused where the module marks the key non-approved (`rsa.checkPublicKey`: a modulus under 2048 bits or of odd length, e of 2^16 or less) and for a PSS salt longer than the hash (FIPS 186-5 section 5.4). | E-40 |
+| RSA keymgmt | crypto/rsa Precompute, Validate | No approved service of its own: imports RSA public and private keys (under the RSA and RSA-PSS names) for signatures. A private key has 2048, 3072 or 4096 bits, and needs d and two primes of equal length; the module derives the CRT values from them and checks the key, and CRT values supplied with it must match. Private values can be read back, as for EC keys (SP Tables 15 and 18 allow the output): PEM, DER and JWK encoding need it. Key generation and keys with RSA-PSS restrictions are refused. | E-40, E-46 |
+| RSA signature | crypto/rsa SignPKCS1v15, SignPSS, VerifyPKCS1v15, VerifyPSS | Digital Signature; RSA SigGen and SigVer, FIPS 186-5 (A6650: PKCS#1 v1.5 and PSS, moduli 2048, 3072 and 4096), with SHA-256, SHA-384 or SHA-512; one-shot and streaming. SP Table 6 prints SHA2-224 alone for both; the CAVP record for A6650 lists SHA2-224, SHA2-256, SHA2-384 and SHA2-512. Refused where the module marks the key non-approved (`rsa.checkPublicKey`: a modulus under 2048 bits or of odd length, e of 2^16 or less; `rsa.checkPrivateKey`: more than two primes, primes of different lengths, no primes) and for a PSS salt longer than the hash (FIPS 186-5 section 5.4). | E-40, E-46 |
 
 ## AES-GCM
 
@@ -124,11 +124,16 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 | GCM decrypt with the tag set after the data | Refused at final, nothing written | Go releases plaintext only after verifying the tag, and EVP gives the GCM final call no output space. Set the tag before the data (the TLS record order; Node `setAuthTag` before `update`). | E-30 (T2) |
 | GCM tag shorter than 96 bits, or a truncated tag for decryption | Refused | SP 5247 Table 6 tag lengths are 96 to 128 bits; the module's TLS 1.3 GCM verifies full 16-byte tags only | E-39 |
 | HKDF or TLS13-KDF with an unknown mode | Refused | Modes are EXTRACT_AND_EXPAND, EXTRACT_ONLY, EXPAND_ONLY (names or 0-2), as the default provider | E-39 |
-| RSA private-key operations (sign, decrypt, key generation) and RSA encryption | Refused | The key manager imports public keys only; there are no sign or encrypt entry points. A refused private key may survive as a libcrypto legacy key object; every operation on it fails. | E-40 |
-| RSA verification with a modulus under 2048 bits or of odd length, or e of 2^16 or less | Refused | The module marks these keys non-approved | E-40 |
-| RSA-PSS with a salt longer than the hash, or salt length "max" | Refused | FIPS 186-5 section 5.4; "auto" accepts only a salt of the digest length | E-40 |
-| RSA-PSS-restricted keys | Refused at import | The restrictions would not be enforced | E-40 |
-| PKCS#1 v1.5 verification with an RSA-PSS key | Refused | An RSA-PSS key is for PSS only | E-40 |
+| RSA encryption, decryption, key encapsulation, key generation; TLS 1.2 RSA key exchange | Refused | No entry points: RSA keys are for signatures only | E-40, E-42, E-46 |
+| RSA key with a modulus under 2048 bits or of odd length, or e of 2^16 or less | Private key refused at import, public key at verification | The module marks these keys non-approved | E-40, E-46 |
+| RSA private key with a modulus other than 2048, 3072 or 4096 bits | Refused at import | CAVP tested these sizes only; the module reports other even sizes above 2048 bits as approved too. Verification accepts them | E-46 |
+| RSA-PSS signing with a salt shorter than the hash | Refused | CAVP tested salts of the hash length only; verification accepts an explicit shorter one | E-46 |
+| RSA private key with more than two primes, primes of different lengths, or no primes | Refused at import | The module marks these keys non-approved for signing | E-46 |
+| RSA private key whose values disagree, or with only some of the CRT values | Refused at import | The module does not check d when it is given CRT values, so the provider has it derive them from d and compares. A refused key may survive as a libcrypto legacy key object; every operation on it fails. | E-46 |
+| RSA-PSS with a salt longer than the hash, salt length "max", or 0 | Refused | FIPS 186-5 section 5.4; Go reads 0 as "auto". "auto" signs with, and accepts only, a salt of the digest length | E-40, E-46 |
+| RSA signature with SHA-1, or with no digest set | Refused | SHA-256, SHA-384 and SHA-512 only | E-40, E-46 |
+| RSA-PSS-restricted keys | Refused at import | The restrictions would not be enforced | E-40, E-46 |
+| PKCS#1 v1.5 with an RSA-PSS key | Refused | An RSA-PSS key is for PSS only | E-40, E-46 |
 | X25519 | Refused at fetch | Only P-256 and P-384 ECDH served | E-13 |
 | P-521, explicit EC curve parameters | Refused at keygen and import | Named P-256 and P-384 only; a chain with an explicit-parameter key fails verification | E-40 |
 | ChaCha20-Poly1305 | Refused at fetch | Not registered | E-13 |

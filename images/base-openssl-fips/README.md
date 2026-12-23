@@ -31,9 +31,10 @@ The algorithms are gofips's, as listed in the `node-fips` README
 ([Served](../node-fips/README.md#served),
 [Refused](../node-fips/README.md#refused) and
 [TLS](../node-fips/README.md#tls)): SHA-2, SHA-3, HMAC, HKDF, PBKDF2,
-P-256 and P-384, RSA signature verification, AES-GCM, TLS 1.3, and TLS 1.2
-with AES-GCM and the extended master secret. MD5, RSA private keys,
-X25519, Ed25519, P-521, ChaCha20-Poly1305 and TLS 1.2 CBC suites fail.
+P-256 and P-384, RSA signatures, AES-GCM, TLS 1.3, and TLS 1.2 with
+AES-GCM and the extended master secret. MD5, RSA encryption, decryption
+and key generation, X25519, Ed25519, P-521, ChaCha20-Poly1305 and TLS 1.2
+CBC suites fail.
 
 ## Outside the claim
 
@@ -41,7 +42,8 @@ X25519, Ed25519, P-521, ChaCha20-Poly1305 and TLS 1.2 CBC suites fail.
   implementations, or a library bundled into it.
 - libcrypto's deprecated low-level APIs, which compute in libcrypto
   itself (audit page 09): DH (`DH_generate_key`), EC (`EC_KEY_generate_key`,
-  `ECDH_compute_key`, `ECDSA_do_sign`, `EC_POINT_mul`), BIGNUM prime
+  `ECDH_compute_key`, `ECDSA_do_sign`, `EC_POINT_mul`), RSA
+  (`RSA_generate_key_ex`, `RSA_sign`, `RSA_private_decrypt`), BIGNUM prime
   generation, and HMAC composed with `HMAC_CTX`. The `node-fips` image
   blocks Node's equivalents with a guard; a C or C++ program on this image
   must avoid them.
