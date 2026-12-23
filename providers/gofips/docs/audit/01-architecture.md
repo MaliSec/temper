@@ -55,9 +55,8 @@ E-06 (MD5), E-13 (ChaCha and the full negative gate list).
 The adapter performs no approved cryptographic transformation of its own:
 every encrypt, decrypt, digest, MAC, KDF, sign, verify, keygen, derive and
 random generation executes inside the Go Cryptographic Module. The adapter
-does execute data handling around those calls: PKCS#7 padding
-framing for AES-CBC (the module's SP 800-38A service covers the block
-chaining), RFC 8446 section 7.1 label construction for TLS13-KDF
+does execute data handling around those calls: PKCS#7 padding for AES-CBC
+(the module does the chaining), RFC 8446 section 7.1 label construction for TLS13-KDF
 (spec-defined framing over the module's HKDF service), EC scalar
 validation (ScalarBaseMult over the module's P-256/P-384 arithmetic, fail-closed
 at import/export), and record-buffer placement for the one-shot AEAD
@@ -70,8 +69,7 @@ module services.
    cryptographic operations the provider serves execute inside the Go
    Cryptographic Module, whose approved-mode implementations are the ones
    CMVP #5247 validates. SHA-1 runs in `crypto/sha1`, outside the module,
-   registered `fips=no`; AES-CBC chaining is the standard library's over
-   the module's AES block, without `fips=yes` (page 03).
+   registered `fips=no` (page 03).
    Evidence: E-07 to E-10.
 2. The adapter relies on the validated Go module. The SP contemplates
    external calling applications: the boundary is the module

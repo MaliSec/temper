@@ -39,7 +39,8 @@ assert.match(crypto.randomUUID(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][
 assert.strictEqual(globalThis.crypto.getRandomValues(new Uint8Array(16)).length, 16);
 const sig512 = crypto.sign("sha512", Buffer.from("abc"), ec.privateKey);
 assert.ok(crypto.verify("sha512", Buffer.from("abc"), ec.publicKey, sig512), "ECDSA with SHA-512");
-for (const [alg, keyLen, ivLen] of [["aes-128-gcm", 16, 12], ["aes-256-gcm", 32, 12], ["aes-128-cbc", 16, 16], ["aes-256-cbc", 32, 16]]) {
+for (const [alg, keyLen, ivLen] of [["aes-128-gcm", 16, 12], ["aes-256-gcm", 32, 12], ["aes-128-cbc", 16, 16], ["aes-192-cbc", 24, 16], ["aes-256-cbc", 32, 16],
+  ["aes-128-ctr", 16, 16], ["aes-192-ctr", 24, 16], ["aes-256-ctr", 32, 16]]) {
   const key = crypto.randomBytes(keyLen), iv = crypto.randomBytes(ivLen), gcm = alg.endsWith("gcm");
   const enc = crypto.createCipheriv(alg, key, iv);
   const ct = Buffer.concat([enc.update("temper-fips"), enc.final()]);
@@ -47,6 +48,10 @@ for (const [alg, keyLen, ivLen] of [["aes-128-gcm", 16, 12], ["aes-256-gcm", 32,
   if (gcm) dec.setAuthTag(enc.getAuthTag());
   assert.strictEqual(Buffer.concat([dec.update(ct), dec.final()]).toString(), "temper-fips", `${alg} round trip`);
 }
+
+// FIPS 180-4 "abc" examples.
+assert.strictEqual(crypto.createHash("sha224").update("abc").digest("hex"), "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+assert.strictEqual(crypto.createHash("sha512-256").update("abc").digest("hex"), "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23");
 
 const p384 = crypto.generateKeyPairSync("ec", { namedCurve: "P-384" });
 const sig384 = crypto.sign("sha384", Buffer.from("abc"), p384.privateKey);
@@ -94,13 +99,12 @@ const refused = (label, fn) => assert.throws(fn,
 refused("md5", () => crypto.createHash("md5"));
 refused("md4", () => crypto.createHash("md4"));
 refused("ripemd160", () => crypto.createHash("ripemd160"));
-refused("sha224", () => crypto.createHash("sha224"));
-refused("sha512-256", () => crypto.createHash("sha512-256"));
 refused("blake2b512", () => crypto.createHash("blake2b512"));
 refused("blake2s256", () => crypto.createHash("blake2s256"));
 refused("HMAC with a key under 112 bits", () => crypto.createHmac("sha256", "short").update("x").digest());
 refused("ChaCha20-Poly1305", () => crypto.createCipheriv("chacha20-poly1305", Buffer.alloc(32), Buffer.alloc(12), { authTagLength: 16 }));
-refused("AES-CTR", () => crypto.createCipheriv("aes-256-ctr", Buffer.alloc(32), Buffer.alloc(16)));
+refused("AES-ECB", () => crypto.createCipheriv("aes-256-ecb", Buffer.alloc(32), null));
+refused("AES-192-GCM encryption", () => crypto.createCipheriv("aes-192-gcm", Buffer.alloc(24), Buffer.alloc(12)));
 // Node reports an unavailable scrypt as invalid parameters (a RangeError).
 assert.throws(() => crypto.scryptSync("password", "0123456789abcdef", 32), /unsupported/, "scrypt must be refused");
 refused("pbkdf2 with an 8-byte salt", () => crypto.pbkdf2Sync("password", "01234567", 1000, 32, "sha256"));

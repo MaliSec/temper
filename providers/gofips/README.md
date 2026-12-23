@@ -4,7 +4,7 @@ An OpenSSL 3.x/4.x provider whose cryptographic operations run in the Go
 Cryptographic Module (CMVP #5247, module v1.0.0). Loaded as the only
 provider with algorithms, it leaves OpenSSL's EVP and TLS plumbing in place
 (Node's and Python's included) and serves EVP operations from the
-validated module (SHA-1 and AES-CBC chaining excepted, audit page 03).
+validated module (SHA-1 excepted, audit page 03).
 libcrypto's built-in low-level APIs bypass EVP and are not covered (audit
 page 09). The `node-fips` and `python-fips` images ship it
 (`packages/gofips`).
@@ -33,11 +33,15 @@ evidence each release attaches (audit page 10).
   the module's SP 800-90A DRBG; see "RAND / DRBG status" below). SHA-256 via
   `crypto/sha256` (routes through `crypto/internal/fips140/sha256` when
   `GOFIPS140=v1.0.0`); RAND via `crypto/rand`.
-- `tls.go`, the TLS surface: SHA-384/512, HMAC, HKDF, TLS13-KDF, AES,
+- `tls.go`, the TLS surface: SHA-384/512, HMAC, HKDF, TLS13-KDF, AES-GCM,
   EC key management (P-256, P-384), ECDH and ECDSA. `gcm_tls13.go`, AES-GCM
   through the module's TLS 1.3 GCM service. `tls12.go`, the TLS 1.2 KDF
   (TLS1-PRF) and TLS 1.2 GCM records. `hmac_pkey.go`, HMAC as a key and a
   signature (the TLS 1.3 PSK binder).
+- `gcm_general.go`, AES-GCM with nonces the module generates, and general
+  GCM decryption. `aesmodes.go`, AES-CBC and AES-CTR. `sha2_short.go`,
+  SHA-224, SHA-512/224 and SHA-512/256. `aes_sha2_dispatch.c`, their
+  dispatch tables.
 - `algid.go`, the algorithm identifiers written into signed certificates.
 - `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA keys and RSA
   signatures.
@@ -51,6 +55,9 @@ evidence each release attaches (audit page 10).
   provider-name/version/status param table and the reason-strings table.
 - `testdata/provider_acceptance.c`, the acceptance test (vectors,
   negatives, default-provider positive control, Go-side evidence counter).
+- `testdata/approved-algorithms.txt`, every algorithm the module is
+  validated for and how gofips serves it. CI fails if the list and the
+  provider disagree.
 - `testdata/capture/`, the evidence capture the release workflow runs
   for each release's evidence bundle.
 
@@ -83,13 +90,14 @@ evidence bundle). Emulation shows functional correctness only.
 
 ## What is served
 
-1. Digests: SHA-256/384/512, SHA3-224/256/384/512, SHAKE-128/256.
+1. Digests: SHA-224/256/384/512, SHA-512/224, SHA-512/256, SHA3-224/256/384/512, SHAKE-128/256.
 2. MACs and KDFs: HMAC with SHA-2 or SHA-3 (112-bit key floor), also as
    an HMAC key and signature for the TLS 1.3 PSK binder; HKDF, TLS13-KDF,
    PBKDF2 within SP 800-132's approved conditions.
-3. AES-128/256-GCM through the module's TLS 1.3 GCM service, which
-   enforces the record counter itself (see "AES-GCM"), and AES-128/256-CBC
-   for session tickets (without `fips=yes`).
+3. AES-CBC, AES-CTR and AES-GCM with 128, 192 and 256-bit keys. GCM
+   encrypts TLS records through the module's TLS GCM services, which
+   enforce the record counter, and other messages under nonces the module
+   generates (see "AES-GCM").
 4. EC P-256 and P-384: key generation, ECDH, ECDSA.
 5. RSA signatures, PKCS#1 v1.5 and PSS, with SHA-256/384/512 and imported
    keys the module approves (2048 bits or more, e of 65537 or more).
@@ -135,11 +143,24 @@ Constraints:
 - The Security Policy lists that service (`NewGCMForTLS13`) as an
   approved way to generate GCM IVs, for use in the context of TLS 1.3
   (SP 2.7; audit page 03). The GCM algorithms carry `fips=yes` on that
-  basis. The claim covers TLS record protection, not
-  application-level GCM. The `crypto/tls` function used to reach it
-  is not public Go API, which is an upgrade risk.
-- It is the TLS record pattern. A multi-update encrypt is refused, and a
-  decrypt needs the tag before the data.
+  basis. Encryption under a nonce an application chose is outside the
+  claim. The `crypto/tls` function used to reach the service is not public
+  Go API, which is an upgrade risk.
+- A message is encrypted in one update; a second data update is refused.
+
+An application gets approved GCM encryption by setting no IV: the module
+then generates the nonce, and `EVP_CIPHER_CTX_get_updated_iv` returns it.
+A key takes one kind of nonce, so an IV set later on that context is
+refused, and so is the 2^32nd message. AES-192-GCM, which no TLS suite
+uses, encrypts only this way.
+
+Decryption takes any 96-bit nonce. With the tag set first, the plaintext is
+released only after the tag verifies, and the data must come in one update.
+With the tag set after the data, the data can come in pieces, and each
+piece's plaintext is released before the tag is checked, as with every
+OpenSSL provider: discard it if `EVP_DecryptFinal_ex` fails. Tags of 12 to
+15 bytes verify too, except under `GODEBUG=fips140=only`, where Go refuses
+them.
 
 ## TLS 1.2
 

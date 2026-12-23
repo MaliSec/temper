@@ -203,6 +203,22 @@ jobs:
           done
           [ "$(grep -c 'TLS12: ALL PASS' /tmp/gofips-tls12.log)" = 2 ]
 
+      - name: AES modes, GCM nonces, SHA-2 and the approved-algorithm table (fips140=on and only)
+        run: |
+          set -o pipefail
+          for t in aes_sha2 approved_coverage; do
+            cc -o /tmp/$t providers/gofips/testdata/$t.c $(pkg-config --cflags openssl) $(pkg-config --libs openssl)
+          done
+          for mode in on only; do
+            GODEBUG=fips140=$mode /tmp/aes_sha2 /tmp/modematrix 2>&1 | tee -a /tmp/gofips-aes-sha2.log
+            # The module's service indicator for each mode served.
+            (cd providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false \
+              -ldflags=-checklinkname=0 -count=1 -run '^TestAES' -v .) 2>&1 | tee -a /tmp/gofips-aes-sha2.log
+          done
+          [ "$(grep -c 'AESSHA2: ALL PASS' /tmp/gofips-aes-sha2.log)" = 2 ]
+          # Every algorithm the module is validated for is served or explained.
+          GODEBUG=fips140=on /tmp/approved_coverage /tmp/modematrix providers/gofips/testdata/approved-algorithms.txt 2>&1 | tee -a /tmp/gofips-aes-sha2.log
+
       # The node images ship OpenSSL 3.6.5 beside 4.0.3, both loading the
       # same gofips.so: run in the pinned Wolfi container that has both.
       - name: OpenSSL 3 and 4 in one process (dual_openssl)
@@ -375,6 +391,7 @@ jobs:
             /tmp/gofips-rsa-p384.log
             /tmp/gofips-rsa-sign.log
             /tmp/gofips-tls12.log
+            /tmp/gofips-aes-sha2.log
             /tmp/gofips-dual-openssl.log
             /tmp/gofips-oe.txt
             /tmp/gofips-shipped.txt

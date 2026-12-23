@@ -85,6 +85,10 @@ if _rsa.count("RSASIGN: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestRSA",
     bad.append("rsa-sign-run.body: not both modes passed")
 if (OUT / "tls12-run.body").read_text().count("TLS12: ALL PASS") != 2:
     bad.append("tls12-run.body: not both modes passed")
+_aes = (OUT / "aes-sha2-run.body").read_text()
+if _aes.count("AESSHA2: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestAES", _aes, re.M)) != 6 or "--- FAIL" in _aes \
+        or "COVERAGE: ALL PASS" not in _aes:
+    bad.append("aes-sha2-run.body: a mode or the approved-algorithm table did not pass")
 if re.search(r"DEFECT|REGRESSION", (OUT / "differential-run.body").read_text()):
     bad.append("differential-run.body: defects")
 if (PAR / "fips-parity-run.body").read_text().count("ALL CHECKS PASSED") != 3:
@@ -122,7 +126,7 @@ MATRIX_ROWS = ["GOFIPS140 marker", "go test fips140=on", "go test fips140=only",
                "differential T1-T13", "regtest", "guardtest", "audreg", "ecboundary", "paramshape13",
                "sha3_pbkdf2", "rsa_p384 fips140=on", "rsa_p384 fips140=only",
                "rsa_sign fips140=on", "rsa_sign fips140=only", "tls12 fips140=on",
-               "tls12 fips140=only", "s_client -groups P-256", "config preference"]
+               "tls12 fips140=only", "aes_sha2 fips140=on", "aes_sha2 fips140=only", "approved coverage", "s_client -groups P-256", "config preference"]
 MATRIX_OK = re.compile(r"ALL PASS|ALL CHECKS PASSED|^0 defects$|^TLS 1\.3 handshake completed|"
                        r"^[1-9][0-9]* pass, 0 fail$|^GOFIPS140=v1\.0\.0-c2097c7c$")
 # A label with two parts ("3.5") is a release series: Debian ships only its
@@ -187,6 +191,8 @@ write(T / "rsa-sign-run.log", header("RSA signing and TLS with RSA certificates 
       f"Build: {BUILD}", "Vectors from NIST CAVP; peers from the default provider in a separate library context. Go test timings removed.") + body(OUT / "rsa-sign-run.body"))
 write(T / "tls12-run.log", header("TLS 1.2 (E-42): tls12.c under fips140=on and only: TLS1-PRF against the default provider, TLS 1.2 handshakes with GCM records and resumption, refusals.",
       f"Build: {BUILD}", "Keys, certificates and peers from the default provider in a separate library context.") + body(OUT / "tls12-run.body"))
+write(T / "aes-sha2-run.log", header("AES modes, GCM nonces, SHA-2 and the approved-algorithm table (E-47): aes_sha2.c and gcm_general_test.go under fips140=on and only, approved_coverage.c.",
+      f"Build: {BUILD}", "Reference: the default provider in a separate library context. Go test timings removed.") + body(OUT / "aes-sha2-run.body"))
 write(T / "tls13-gcm-run.log", header("TLS 1.3 GCM (E-37): gcm_tls13_test.go and tls13_handshake.c under fips140=on and only.",
       f"Build: {BUILD}", "Go test timings removed.") + body(OUT / "tls13-gcm-run.body"))
 write(T / "mode-matrix-run.log", header("Build/mode matrix and release-binary trace scan (E-33).",
@@ -384,12 +390,13 @@ def cell(text, key):
     m = re.search(r"^  " + re.escape(key) + r"\s+(.*)$", text, re.M)
     v = m.group(1).strip() if m else "MISSING"
     v = (v.replace("TLS13 HANDSHAKE: ", "").replace("REGTEST: ", "").replace("GUARDTEST: ", "")
-         .replace("AUDREG: ", "").replace("ECBOUNDARY: ", "").replace("SHA3PBKDF2: ", "").replace("RSAP384: ", "").replace("RSASIGN: ", "").replace("TLS12: ", "").replace("ALL CHECKS PASSED", "ALL PASS"))
+         .replace("AUDREG: ", "").replace("ECBOUNDARY: ", "").replace("SHA3PBKDF2: ", "").replace("RSAP384: ", "").replace("RSASIGN: ", "").replace("TLS12: ", "").replace("AESSHA2: ", "").replace("COVERAGE: ", "").replace("ALL CHECKS PASSED", "ALL PASS"))
     v = re.sub(r"PARAMSHAPE13: ALL PASS.*", "ALL PASS", v)
     v = re.sub(r"TLS 1.3 handshake completed.*", "completed", v)
     v = re.sub(r"(\d+) pass, 0 fail", r"\1 pass", v)
     v = re.sub(r"ALL PASS \((\d+) skipped\)", "ALL PASS (1)", v)
     v = re.sub(r"ALL PASS \(\d+ checks\)", "ALL PASS", v)
+    v = re.sub(r"ALL PASS \(\d+ algorithms: .*\)", "ALL PASS", v)
     v = re.sub(r"ALL PASS \(\d+ checks, chains and TLS skipped\)", "ALL PASS (3)", v)
     v = re.sub(r"^DUALOPENSSL: ALL PASS$", "ALL PASS", v)
     v = re.sub(r"^CONFIGPREF: ALL PASS$", "ALL PASS", v)
@@ -404,7 +411,9 @@ ROWS = [("go test fips140=on (E-37)", "go test fips140=on"), ("go test fips140=o
         ("ecboundary (E-34)", "ecboundary"), ("paramshape13", "paramshape13"), ("sha3_pbkdf2 (E-39)", "sha3_pbkdf2"),
         ("rsa_p384 on (E-40)", "rsa_p384 fips140=on"), ("rsa_p384 only (E-40)", "rsa_p384 fips140=only"),
         ("rsa_sign on (E-46)", "rsa_sign fips140=on"), ("rsa_sign only (E-46)", "rsa_sign fips140=only"),
-        ("tls12 on (E-42)", "tls12 fips140=on"), ("tls12 only (E-42)", "tls12 fips140=only"), ("s_client -groups P-256 (2)", "s_client -groups P-256"),
+        ("tls12 on (E-42)", "tls12 fips140=on"), ("tls12 only (E-42)", "tls12 fips140=only"),
+        ("aes_sha2 on (E-47)", "aes_sha2 fips140=on"), ("aes_sha2 only (E-47)", "aes_sha2 fips140=only"), ("approved coverage (E-47)", "approved coverage"),
+        ("s_client -groups P-256 (2)", "s_client -groups P-256"),
         ("config preference (E-45)", "config preference"), ("dual OpenSSL 3+4 (E-44)", "dual OpenSSL 3+4")]
 table = "".join(f"  {label:<30}" + "".join(f"{cell(mats[v], key):<15}" for v in mats).rstrip() + "\n" for label, key in ROWS)
 first_use = {v: re.search(r"first-use: .*\((\d+/\d+) rounds failed\)", mats[v]).group(1) for v in mats}

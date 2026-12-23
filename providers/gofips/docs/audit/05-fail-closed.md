@@ -6,7 +6,7 @@ last_updated: 2026-12-23
 
 Design rule: gofips is the only crypto provider; unregistered
 fetches fail; init refuses with Go FIPS mode off (E-24, E-14). SHA-1 is
-registered `fips=no`; AES-CBC and RAND carry no `fips=yes` (page 03).
+registered `fips=no`; every other row carries `fips=yes` (page 03).
 GCM detail is on page 03.
 
 ## Negative cases

@@ -49,9 +49,10 @@ type tls13GCM struct {
 	key     []byte      // held only until the first record fixes the mask
 	aead    cipher.AEAD // the module's TLS 1.3 GCM, built on first use
 	mask    [tls13NonceSize]byte
-	next    uint64 // lowest sequence number still acceptable for Seal
-	broken  bool   // a panic escaped the module call: refuse everything after
-	retired bool   // the key moved to TLS 1.2 record mode: refuse TLS 1.3 records
+	next    uint64     // lowest sequence number still acceptable for Seal
+	broken  bool       // a panic escaped the module call: refuse everything after
+	retired bool       // the key moved to TLS 1.2 records or generated nonces: refuse TLS 1.3 records
+	random  *randomGCM // generated nonces (gcm_general.go)
 }
 
 func newTLS13GCM(key []byte) *tls13GCM {
@@ -82,7 +83,7 @@ func (t *tls13GCM) used() bool {
 	return t.aead != nil
 }
 
-// isRetired reports whether the key moved to TLS 1.2 record mode.
+// isRetired reports whether the key moved to TLS 1.2 records or generated nonces.
 func (t *tls13GCM) isRetired() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

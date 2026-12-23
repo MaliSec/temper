@@ -9,7 +9,7 @@
  *   U4  the next record's nonce is accepted, also after a refusal
  *   U5  a different key seals independently under the same nonce
  *   U6  decrypt returns the plaintext; a wrong tag is refused
- *   U7  both GCM algorithms are fetchable with fips=yes; AES-256-CBC is not
+ *   U7  the GCM and CBC algorithms are fetchable with fips=yes; SHA-1 is not
  *
  * Which code refuses a replay is shown separately by guardunit-attrib.sh
  * (debug trace) and by the Go unit test gcm_tls13_test.go, which also
@@ -104,13 +104,15 @@ int main(int argc, char **argv) {
              EVP_DecryptUpdate(o2, out, &l, ct, 16);
     CHECK(rb == 0, "U6: a wrong tag is refused");
 
-    /* U7: the property label. GCM runs through the module's TLS 1.3 GCM,
-     * an approved IV API in SP 2.7, and carries fips=yes; CBC does not. */
+    /* U7: the property label. */
     EVP_CIPHER *f256 = EVP_CIPHER_fetch(G, "AES-256-GCM", "fips=yes");
     EVP_CIPHER *f128 = EVP_CIPHER_fetch(G, "AES-128-GCM", "fips=yes");
     EVP_CIPHER *fcbc = EVP_CIPHER_fetch(G, "AES-256-CBC", "fips=yes");
     CHECK(f256 != NULL && f128 != NULL, "U7: AES-256-GCM and AES-128-GCM are fetchable with fips=yes");
-    CHECK(fcbc == NULL, "U7: AES-256-CBC is not fetchable with fips=yes");
+    CHECK(fcbc != NULL, "U7: AES-256-CBC is fetchable with fips=yes");
+    EVP_MD *fsha1 = EVP_MD_fetch(G, "SHA1", "fips=yes");
+    CHECK(fsha1 == NULL, "U7: SHA-1 is not fetchable with fips=yes");
+    EVP_MD_free(fsha1);
     EVP_CIPHER_free(f256); EVP_CIPHER_free(f128); EVP_CIPHER_free(fcbc);
 
     printf(fails ? "GUARDUNIT: %d FAILURES\n" : "GUARDUNIT: ALL PASS\n", fails);

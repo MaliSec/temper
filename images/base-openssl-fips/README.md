@@ -31,7 +31,8 @@ The algorithms are gofips's, as listed in the `node-fips` README
 ([Served](../node-fips/README.md#served),
 [Refused](../node-fips/README.md#refused) and
 [TLS](../node-fips/README.md#tls)): SHA-2, SHA-3, HMAC, HKDF, PBKDF2,
-P-256 and P-384, RSA signatures, AES-GCM, TLS 1.3, and TLS 1.2 with
+P-256 and P-384, RSA signatures, AES-CBC, AES-CTR, AES-GCM, TLS 1.3, and
+TLS 1.2 with
 AES-GCM and the extended master secret. MD5, RSA encryption, decryption
 and key generation, X25519, Ed25519, P-521, ChaCha20-Poly1305 and TLS 1.2
 CBC suites fail.

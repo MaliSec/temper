@@ -30,14 +30,15 @@ last_updated: 2026-12-23
   whole provider build. A toolchain that changes either function fails
   E-42 in CI.
 - The SP conditions that API on use "in the context of the respective
-  protocols". The claim therefore covers TLS record protection.
-  Application-level GCM through the provider is outside it, even though
-  the GCM rows carry `fips=yes`: a cipher row cannot be limited to TLS
-  callers.
-- GCM is served for the TLS record patterns. A multi-update encrypt
-  is refused, and a decrypt with the tag set after the data is refused.
-  Both work on the default provider. Application-level GCM that streams,
-  or whose format puts the tag at the end, does not work.
+  protocols". The claim therefore covers GCM encryption of TLS records and
+  under nonces the module generates. Encryption under a nonce an
+  application chose is outside it, even though the GCM rows carry
+  `fips=yes`: a cipher row cannot be limited to TLS callers.
+- Node's `createCipheriv` and most other application APIs require an IV, so
+  they cannot ask for a generated nonce; EVP callers can.
+- GCM encrypts a message in one update; a second data update is refused.
+  Decryption in pieces works only with the tag set after the data, and then
+  releases plaintext before the tag is checked (page 03).
 - GCM nonce uniqueness is per key instance. A brand-new ctx given the
   same key bytes starts a new instance (page 03).
 - SHA-1 is served outside the validated module and is not approved. A

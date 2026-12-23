@@ -93,19 +93,22 @@ static void t2(void) { /* GCM decrypt final writes past outsize */
         printf("T2 %s: 200-byte GCM decrypt: update outl=%d, final rc=%d outl=%d, bytes written into final buffer=%d (blocksize=%d)\n",
                pass ? "gofips " : "default", l1, rc, l2, wrote, EVP_CIPHER_get_block_size(c));
         if (pass) {
-            /* Documented limit: Go's AEAD releases plaintext only after
-             * verifying the tag, and EVP gives GCM final no output space.
-             * With the tag set after the data, gofips produces nothing at
-             * update and refuses at final. (The default provider releases
-             * plaintext at update, before checking the tag.) */
-            int ok = (l1 == 0 && rc == 0 && wrote == 0);
-            VERDICT(!ok, "tag set after the data: %s", ok ? "nothing produced at update, refused at final, nothing written (documented limit PASS)"
-                                                         : "REGRESSION (must not report or write plaintext it cannot verify)");
+            /* The plaintext leaves at update, unverified, as from every
+             * OpenSSL provider; final gives the verdict and writes nothing. */
+            int ok = (l1 == n && rc == 1 && l2 == 0 && wrote == 0 && memcmp(out, pt, sizeof pt) == 0);
+            VERDICT(!ok, "tag set after the data: %s", ok ? "plaintext at update, verified at final, matches the default provider (PASS)" : "REGRESSION");
+            tag[0] ^= 1;
+            EVP_DecryptInit_ex2(x, c, K32, IV12, NULL);
+            EVP_DecryptUpdate(x, out, &l1, ct, n);
+            EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_SET_TAG, 16, tag);
+            int rw = EVP_DecryptFinal_ex(x, fin, &l2);
+            tag[0] ^= 1;
+            VERDICT(rw == 1, "wrong tag set after the data: %s", rw == 1 ? "ACCEPTED ; REGRESSION" : "refused at final (PASS)");
         }
         EVP_CIPHER_CTX_free(x); EVP_CIPHER_free(c);
     }
-    /* The supported order: tag before the data (the TLS record layer and
-     * Node's createDecipheriv). Plaintext is released at update, and must
+    /* Tag before the data (the TLS record layer and Node's
+     * createDecipheriv). Plaintext is released at update, and must
      * equal the default provider's. */
     {
         EVP_CIPHER *c = EVP_CIPHER_fetch(G, "AES-256-GCM", NULL);

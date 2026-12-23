@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# coverage-inventory.sh - enumerate every export wired in dispatch.c,
+# coverage-inventory.sh - enumerate every export wired in the C files,
 # group by family, and diff against panictest-inventory.txt. Exits 1 on
 # drift. coverage-check.sh then checks panictest.c covers each family.
 # Regenerate: INVENTORY_WRITE=1 bash coverage-inventory.sh
@@ -10,9 +10,9 @@ REPO="$(cd "$PROV/../.." && pwd)"
 
 enumerate() {
 python3 - "$PROV" <<'PYEOF'
-import re, sys
+import glob, re, sys
 prov = sys.argv[1]
-src = open(prov + '/dispatch.c').read()
+src = ''.join(open(p).read() for p in sorted(glob.glob(prov + '/*.c')))
 wired = sorted(set(re.findall(r'\(OSSL_FUNC\)(gofips_\w+)', src)))
 fam = {}
 def family(name):
@@ -24,11 +24,12 @@ def family(name):
     if name.startswith('gofips_kdf'): return 'kdf'
     if name.startswith('gofips_tls13kdf'): return 'tls13kdf'
     if name.startswith('gofips_cipher128'): return 'cipher-128'
-    if name.startswith('gofips_cbc'): return 'cipher-cbc'
+    if name.startswith('gofips_aesmode'): return 'cipher-cbc-ctr'
     if name.startswith('gofips_cipher'): return 'cipher-gcm256'
     if name.startswith('gofips_keymgmt'): return 'keymgmt'
     if name.startswith('gofips_keyexch'): return 'keyexch'
     if name.startswith('gofips_sig'): return 'sig'
+    if name.startswith('gofips_sha2short'): return 'digest-sha2-short'
     if name.startswith('gofips_sha3') or name.startswith('gofips_shake'): return 'sha3'
     if name.startswith('gofips_pbkdf2'): return 'pbkdf2'
     if name.startswith('gofips_tls1prf'): return 'tls1prf'
