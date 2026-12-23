@@ -19,6 +19,7 @@
 #include <string.h>
 #include <openssl/evp.h>
 #include <openssl/provider.h>
+#include <openssl/rsa.h>
 #include <openssl/err.h>
 #include <openssl/kdf.h>
 #include <openssl/core_dispatch.h>
@@ -231,7 +232,8 @@ int main(void) {
     CHECK(chacha == NULL, "negative: ChaCha20-Poly1305 NOT fetchable (unregistered)");
     if (chacha) EVP_CIPHER_free(chacha);
     EVP_PKEY_CTX *rctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", "provider=gofips");
-    CHECK(rctx == NULL || EVP_PKEY_keygen_init(rctx) <= 0, "negative: RSA key generation refused (RSA keys are imported)");
+    CHECK(rctx != NULL && EVP_PKEY_keygen_init(rctx) == 1 && EVP_PKEY_CTX_set_rsa_keygen_bits(rctx, 1024) <= 0,
+          "negative: 1024-bit RSA key generation refused");
     if (rctx) EVP_PKEY_CTX_free(rctx);
 
     /* --- Go-side evidence --- */
