@@ -27,18 +27,21 @@ the provider disagree (E-47).
 | Provider algorithm | Go implementation | CMVP #5247 service or algorithm | Evidence |
 |---|---|---|---|
 | SHA2-256 | crypto/sha256 | Message Digest; SHA2-256 (A6650, A8668) | E-01, E-03 |
-| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). Digests only: HMAC, the KDFs and signatures refuse them. | E-47 |
+| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). Signatures, TLS1-PRF and TLS13-KDF refuse them. | E-47 |
 | SHA2-384 | crypto/sha512 (384) | Message Digest; SHA2-384 | E-03 |
 | SHA2-512 | crypto/sha512 | Message Digest; SHA2-512 | E-03 |
 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 | crypto/sha3 | Message Digest; SHA3, FIPS 202 (A6650, A8668) | E-39 |
+| cSHAKE-128, cSHAKE-256 | crypto/sha3 NewCSHAKE128, NewCSHAKE256 | Extendable-Output Function; cSHAKE, SP 800-185 (A6650, A8668), under OpenSSL 4.0's names and parameters. Output of 2 to 8192 bytes, the lengths CAVP tested; 32 or 64 by default. | E-50 |
 | SHAKE-128, SHAKE-256 | crypto/sha3 | Extendable-Output Function; SHAKE, FIPS 202 (A6650, A8668). The caller must set the output length; there is no default. | E-39 |
 | AES-128/192/256-CBC | crypto/cipher `NewCBCEncrypter`, `NewCBCDecrypter` over crypto/aes: for the module's AES, both run the module's own CBC (`crypto/internal/fips140/aes`) | Encryption and decryption; AES-CBC, SP 800-38A (A6650, A8668). PKCS#7 padding, on by default as in OpenSSL, is the adapter's. OpenSSL and Node encrypt TLS session tickets with it. | E-20, E-47 |
 | AES-128/192/256-CTR | crypto/cipher `NewCTR` over crypto/aes: the module's own CTR | Encryption and decryption; AES-CTR, SP 800-38A (A6650, A8668). The caller must not repeat a counter block under a key. | E-47 |
 | CTR-DRBG | crypto/rand | Random Number Generation; Counter DRBG, SP 800-90A (page 11) | E-10, E-47 |
-| HMAC | crypto/hmac | Message Authentication; HMAC-SHA2 and HMAC-SHA3, FIPS 198-1 (A6650, A8668); 112-bit key floor | E-03, E-39 |
+| HMAC | crypto/hmac | Message Authentication; HMAC-SHA2 and HMAC-SHA3, FIPS 198-1 (A6650, A8668), with SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, SHA-512/256 or SHA-3; 112-bit key floor | E-03, E-39, E-50 |
+| CMAC | the module's `gcm.NewCMAC` and `CMAC.MAC`, by linkname (`cmac_module.go`) | Message Authentication; AES-CMAC, SP 800-38B (A6650, A8668). Limited to what CAVP tested: AES-128 and AES-256 keys, messages up to 64 KiB, tags of 1 to 16 bytes (the `size` parameter; 16 by default). The module computes a CMAC in one call, so the provider buffers the message. | E-50 |
 | HMAC keymgmt and signature | crypto/hmac | The same HMAC, reached as an `EVP_PKEY` and `EVP_DigestSign`: the form libssl uses for the TLS 1.3 PSK binder in session resumption. Same digests and key floor; sign only, input up to 1 MiB. | E-20 |
-| HKDF | crypto/hkdf (module fips140/hkdf) | KDA HKDF SP 800-56Cr1 with SHA-2 or SHA-3 (A6650, A8668) | E-03, E-39 |
-| PBKDF2 | crypto/pbkdf2 | Password-Based Key Derivation; PBKDF, SP 800-132 (A6650). Served within the SP's approved conditions: salt of 128 bits or more, derived key of 112 bits or more, HMAC with SHA-2 or SHA-3, and at least one iteration. Outside these, PBKDF2 is refused (SP Table 8 lists short salts and keys as non-approved), including OpenSSL's SHA-1 default. Passwords of any length are accepted, as SP 800-132 sets no minimum. | E-39 |
+| HKDF | crypto/hkdf (module fips140/hkdf) | KDA HKDF SP 800-56Cr1 (A6650, A8668), with the hashes of HMAC | E-03, E-39, E-50 |
+| PBKDF2 | crypto/pbkdf2 | Password-Based Key Derivation; PBKDF, SP 800-132 (A6650). Served within the SP's approved conditions: salt of 128 bits or more, derived key of 112 bits or more, HMAC with SHA-2 or SHA-3, and at least one iteration. Outside these, PBKDF2 is refused (SP Table 8 lists short salts and keys as non-approved), including OpenSSL's SHA-1 default. Passwords of any length are accepted, as SP 800-132 sets no minimum. | E-39, E-50 |
+| KBKDF | the module's `gcm.CounterKDF`, by linkname (`cmac_module.go`) | Key Derivation; KDF SP 800-108 (A6650, A8668), in the module's one counter-mode format: CMAC with AES-128, AES-192 or AES-256, a 16-bit counter first (`r` 16), a 1-byte label (`salt`), the zero separator, a 12-byte context (`info`), no length field (`use-l` 0), 32 bytes of output. OpenSSL's defaults for `r` and `use-l` differ, so callers must set both. | E-50 |
 | EC keymgmt (P-256, P-384) | crypto/ecdh, crypto/ecdsa | Key Generation; ECDSA KeyGen, FIPS 186-5 (A6650, A8668). Named curves only: explicit curve parameters are refused. | E-03, E-40 |
 | ECDH (P-256, P-384) | crypto/ecdh | Key Agreement; KAS-ECC-SSC SP 800-56Ar3 (A6650, A8668) | E-03, E-40 |
 | ECDSA (P-256, P-384) | crypto/ecdsa SignASN1, VerifyASN1 | Digital Signature; ECDSA SigGen/SigVer, FIPS 186-5 (A6650, A8668), with SHA-256, SHA-384 or SHA-512; one-shot and streaming (EVP_DigestSign/VerifyUpdate) | E-03, E-39, E-40 |
@@ -125,7 +128,7 @@ and is listed as a limitation (page 09).
 
 | Provider algorithm | Composition | Evidence |
 |---|---|---|
-| TLS13-KDF | The module's HKDF service plus RFC 8446 section 7.1 label framing; not the CAVP TLS13-KDF service row (module-internal; dispatch.c states this). | E-03 |
+| TLS13-KDF | The module's HKDF service plus RFC 8446 section 7.1 label framing; not the CAVP TLS13-KDF service row (module-internal; dispatch.c states this). The module's `tls13.ExpandLabel` would do the framing, but it is generic: `crypto/tls` holds it only as a compiler-generated instance that takes a type dictionary, and its other callers there fix the label. | E-03 |
 
 ## TLS 1.2
 
@@ -149,6 +152,12 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 | GCM tag shorter than 96 bits | Refused | SP 5247 Table 6 tag lengths are 96 to 128 bits. Under `GODEBUG=fips140=only`, Go verifies 128-bit tags only | E-39, E-47 |
 | AES-ECB | Refused at fetch | The module runs it, but reports it as not approved | E-47 |
 | HKDF or TLS13-KDF with an unknown mode | Refused | Modes are EXTRACT_AND_EXPAND, EXTRACT_ONLY, EXPAND_ONLY (names or 0-2), as the default provider | E-39 |
+| CMAC with AES-192, a cipher other than AES-CBC, or a message over 64 KiB | Refused | CAVP tested AES-128 and AES-256 keys and messages up to 524288 bits. A message over the limit yields no tag. | E-50 |
+| KBKDF in feedback mode, with HMAC or KMAC, or with any other counter, label, context, length field or output size | Refused | The module's counter KDF has one format. CAVP's feedback-mode tests cover HKDF-Expand, served as HKDF | E-50 |
+| SSHKDF | Refused at fetch | CAVP tested the module's SSH KDF, but nothing can call it: `fips140/ssh.Keys` is a generic function in an internal package that no standard library package imports, so a build contains no code for it. Computing it from digest calls would run the KDF outside the module. | E-50 |
+| KMAC | Refused at fetch | Not a service of the module | E-50 |
+| TLS1-PRF and TLS13-KDF with SHA-224, SHA-512/224, SHA-512/256 or SHA-3 | Refused | CAVP tested SHA-256, SHA-384 and SHA-512 for the TLS 1.2 KDF, SHA-256 and SHA-384 for TLS 1.3 | E-50 |
+| cSHAKE output under 2 or over 8192 bytes | Refused | Outside the lengths CAVP tested | E-50 |
 | RSA encryption, decryption, key encapsulation, key generation; TLS 1.2 RSA key exchange | Refused | No entry points: RSA keys are for signatures only | E-40, E-42, E-46 |
 | RSA key with a modulus under 2048 bits or of odd length, or e of 2^16 or less | Private key refused at import, public key at verification | The module marks these keys non-approved | E-40, E-46 |
 | RSA private key with a modulus other than 2048, 3072 or 4096 bits | Refused at import | CAVP tested these sizes only; the module reports other even sizes above 2048 bits as approved too. Verification accepts them | E-46 |

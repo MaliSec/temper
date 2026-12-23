@@ -32,6 +32,7 @@ last_updated: 2026-12-23
 | RSA signatures by imported keys the module approves; RSA certificates in TLS (03, 08) | rsa_sign.c, rsa_test.go | E-46 |
 | AES modes, generated GCM nonces, short SHA-2, `fips=yes` as the default query (03) | aes_sha2.c, gcm_general_test.go | E-47 |
 | Every validated algorithm is served or explained (03) | approved_coverage.c, approved-algorithms.txt | E-47 |
+| CMAC, KBKDF and cSHAKE through the module; ten approved hashes in HMAC, HKDF and PBKDF2 (03) | cmac_kdf.c, cmac_test.go | E-50 |
 | Release evidence is from the shipped provider, both architectures | evidence bundle, gofips-shipped.txt | E-43 |
 | arm64 native suites; qemu record functional only (10) | suites-aarch64/, arm64-evidence.txt | E-41, E-12 |
 | RAND reaches module DRBG, fips140=on (11) | source + logs | E-10, E-09 |
@@ -102,6 +103,11 @@ done
 GODEBUG=fips140=on ./aes_sha2 <dir-with-gofips.so>
 GODEBUG=fips140=on ./approved_coverage <dir-with-gofips.so> \
   providers/gofips/testdata/approved-algorithms.txt
+
+# CMAC, KBKDF, cSHAKE and KDF hashes (E-50)
+cc providers/gofips/testdata/cmac_kdf.c -o cmac_kdf \
+  $(pkg-config --cflags --libs openssl)
+GODEBUG=fips140=on ./cmac_kdf <dir-with-gofips.so>
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \

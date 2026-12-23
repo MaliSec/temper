@@ -43,6 +43,8 @@ evidence each release attaches (audit page 10).
   SHA-224, SHA-512/224 and SHA-512/256. `aes_sha2_dispatch.c`, their
   dispatch tables.
 - `algid.go`, the algorithm identifiers written into signed certificates.
+- `cmac.go`, CMAC and KBKDF, over the module functions `cmac_module.go`
+  binds. `cshake.go`, cSHAKE.
 - `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA keys and RSA
   signatures.
 - `debug_tag.go`, `debug_release.go`, the debug-trace switch: on only in a
@@ -53,6 +55,7 @@ evidence each release attaches (audit page 10).
   `OSSL_PARAM` / `OSSL_ITEM` tables (function pointers must live in C;
   cgo cannot take Go function addresses from Go code). Also hosts the
   provider-name/version/status param table and the reason-strings table.
+- `dispatch_cmac_kdf.c`, the tables for CMAC, KBKDF and cSHAKE.
 - `testdata/provider_acceptance.c`, the acceptance test (vectors,
   negatives, default-provider positive control, Go-side evidence counter).
 - `testdata/approved-algorithms.txt`, every algorithm the module is
@@ -90,10 +93,13 @@ evidence bundle). Emulation shows functional correctness only.
 
 ## What is served
 
-1. Digests: SHA-224/256/384/512, SHA-512/224, SHA-512/256, SHA3-224/256/384/512, SHAKE-128/256.
-2. MACs and KDFs: HMAC with SHA-2 or SHA-3 (112-bit key floor), also as
-   an HMAC key and signature for the TLS 1.3 PSK binder; HKDF, TLS13-KDF,
-   PBKDF2 within SP 800-132's approved conditions.
+1. Digests: SHA-224/256/384/512, SHA-512/224, SHA-512/256,
+   SHA3-224/256/384/512, SHAKE-128/256, cSHAKE-128/256.
+2. MACs and KDFs: HMAC with any of those SHA-2 or SHA-3 hashes (112-bit key
+   floor), also as an HMAC key and signature for the TLS 1.3 PSK binder;
+   CMAC with AES-128 or AES-256, messages up to 64 KiB; HKDF, TLS13-KDF,
+   PBKDF2 within SP 800-132's approved conditions; KBKDF in the module's
+   one counter-mode format (audit page 03).
 3. AES-CBC, AES-CTR and AES-GCM with 128, 192 and 256-bit keys. GCM
    encrypts TLS records through the module's TLS GCM services, which
    enforce the record counter, and other messages under nonces the module
@@ -116,7 +122,8 @@ provider in the release's evidence bundle, and the provider's
 per-operation counters record the operations it served. Fail-closed
 surface: MD5, X25519, ChaCha20-Poly1305, P-521, RSA encryption,
 decryption and key generation, TLS 1.1 and older, and TLS 1.2 CBC suites
-are not served; the full list is audit page 03. SHA-1 is registered as an explicitly
+are not served, nor is SSHKDF, which the module has but does not expose;
+the full list is audit page 03. SHA-1 is registered as an explicitly
 non-approved digest (`fips=no`): it runs outside the validated module, for
 non-security identifiers only, and is not accepted by HMAC, HKDF, PBKDF2
 or a signature.

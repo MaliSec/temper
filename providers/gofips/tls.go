@@ -759,12 +759,18 @@ func (c *hmacCtx) rekey() {
 
 func hmacHashNew(h cryptoc.Hash) hash.Hash {
 	switch h {
+	case cryptoc.SHA224:
+		return sha256.New224()
 	case cryptoc.SHA256:
 		return sha256.New()
 	case cryptoc.SHA384:
 		return sha512.New384()
 	case cryptoc.SHA512:
 		return sha512.New()
+	case cryptoc.SHA512_224:
+		return sha512.New512_224()
+	case cryptoc.SHA512_256:
+		return sha512.New512_256()
 	case cryptoc.SHA3_224:
 		return sha3.New224()
 	case cryptoc.SHA3_256:
@@ -783,6 +789,12 @@ func hmacHashFromName(name string) cryptoc.Hash {
 		return 0 // fail closed
 	}
 	switch h := fn(); {
+	case h.Size() == 28 && h.BlockSize() == 64:
+		return cryptoc.SHA224
+	case h.Size() == 28 && h.BlockSize() == 128:
+		return cryptoc.SHA512_224
+	case h.Size() == 32 && h.BlockSize() == 128:
+		return cryptoc.SHA512_256
 	case h.Size() == 32 && h.BlockSize() == 64:
 		return cryptoc.SHA256
 	case h.Size() == 48 && h.BlockSize() == 128:

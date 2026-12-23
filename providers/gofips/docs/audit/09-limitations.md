@@ -78,6 +78,14 @@ last_updated: 2026-12-23
 - PBKDF2 refuses requests outside SP 800-132's approved conditions. OpenSSL
   defaults the PBKDF2 digest to SHA-1, so callers must set a SHA-2 or SHA-3
   digest (E-39).
+- CMAC takes messages of up to 64 KiB, the longest CAVP tested, and holds
+  them in memory: the module computes a CMAC in one call (E-50).
+- KBKDF serves one parameter set, the module's counter-mode KDF with a
+  32-byte output (page 03). SSHKDF is not served: the module's SSH KDF
+  cannot be called from outside it (E-50).
+- CMAC and KBKDF reach the module's `aes/gcm` functions by linkname, at the
+  path of the validated version. They are not public Go API: a toolchain
+  that changes them fails to link or fails E-50.
 - SHAKE needs an explicit output length; OpenSSL 4.0 has no default (E-39).
 - TLS 1.2 needs AES-GCM and the extended master secret: a peer that
   offers only CBC suites, or no extended master secret, cannot connect
