@@ -28,7 +28,7 @@ provider interface.
 | Go Cryptographic Module v1.0.0 (CMVP #5247)                    |
 |   SHA-2/3, HMAC, CMAC, HKDF, PBKDF2, KBKDF, TLS 1.2 KDF,       |
 |   AES block and modes, EC P-224 to P-521, Ed25519, ML-KEM,     |
-|   RSA signatures, CTR DRBG                                     |
+|   RSA, CTR DRBG                                                |
 +--------------------------------------------------------------+
 ```
 

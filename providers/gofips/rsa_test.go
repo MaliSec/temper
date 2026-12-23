@@ -65,7 +65,7 @@ func TestRSASignApproved(t *testing.T) {
 		if priv == nil {
 			t.Fatalf("%d: key refused", bits)
 		}
-		for _, md := range []cryptoc.Hash{cryptoc.SHA256, cryptoc.SHA384, cryptoc.SHA512} {
+		for _, md := range []cryptoc.Hash{cryptoc.SHA224, cryptoc.SHA256, cryptoc.SHA384, cryptoc.SHA512} {
 			digest := make([]byte, md.Size())
 			resetServiceIndicator()
 			if _, err := rsa.SignPKCS1v15(nil, priv, md, digest); err != nil || !serviceIndicator() {

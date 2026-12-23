@@ -13,13 +13,15 @@ trap 'rm -rf "$dir"' EXIT
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
   -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
-# An RSA certificate and key, to sign with and serve; and a ciphertext the
-# images must refuse to decrypt.
+# An RSA certificate and key, to sign with and serve; and OAEP ciphertexts:
+# one with SHA-256, one with SHA-1, which the images must refuse to decrypt.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -keyout "$dir/rsa-key.pem" -out "$dir/rsa-cert.pem" 2>/dev/null
 printf temper-fips | openssl pkeyutl -encrypt -certin -inkey "$dir/rsa-cert.pem" \
   -pkeyopt rsa_padding_mode:oaep -out "$dir/rsa-oaep.bin"
+printf temper-fips | openssl pkeyutl -encrypt -certin -inkey "$dir/rsa-cert.pem" \
+  -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -out "$dir/rsa-oaep-sha256.bin"
 chmod 0755 "$dir"; chmod 0644 "$dir"/*
 run() { docker run --rm --platform "linux/$arch" -v "$PWD/tests:/t:ro" -v "$dir:/tls:ro" -e SMOKE_NO_NETWORK "$@"; }
 missing=""

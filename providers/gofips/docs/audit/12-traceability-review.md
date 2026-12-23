@@ -34,6 +34,7 @@ last_updated: 2026-12-23
 | Every validated algorithm is served or explained (03) | approved_coverage.c, approved-algorithms.txt | E-47 |
 | CMAC, KBKDF and cSHAKE through the module; ten approved hashes in HMAC, HKDF and PBKDF2 (03) | cmac_kdf.c, cmac_test.go | E-50 |
 | EC curves, ECDSA hashes, Ed25519, ML-KEM, and their TLS groups (03, 08) | curves_mlkem.c, curves_mlkem_test.go | E-49 |
+| RSA key generation and OAEP with CAVP's parameters only (03, 09) | rsa_keygen_oaep.c, rsa_oaep_test.go | E-48 |
 | Release evidence is from the shipped provider, both architectures | evidence bundle, gofips-shipped.txt | E-43 |
 | arm64 native suites; qemu record functional only (10) | suites-aarch64/, arm64-evidence.txt | E-41, E-12 |
 | RAND reaches module DRBG, fips140=on (11) | source + logs | E-10, E-09 |
@@ -118,6 +119,11 @@ done
 cc providers/gofips/testdata/curves_mlkem.c -o curves_mlkem \
   $(pkg-config --cflags --libs openssl)
 GODEBUG=fips140=on ./curves_mlkem <dir-with-gofips.so>
+
+# RSA key generation and OAEP (E-48)
+cc providers/gofips/testdata/rsa_keygen_oaep.c -o rsa_keygen_oaep \
+  $(pkg-config --cflags --libs openssl)
+GODEBUG=fips140=on ./rsa_keygen_oaep <dir-with-gofips.so>
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \

@@ -38,11 +38,11 @@ KDA HKDF | yes | kdf:HKDF |
 KDA OneStepNoCounter | no | kdf:SSKDF | internal to the module
 KDF SP800-108 | yes | kdf:KBKDF | the module's one counter-mode format
 KDF SSH | no | kdf:SSHKDF | the module's function is generic and cannot be called from outside it
-KTS-IFC | no | asymcipher:RSA | no entry point
+KTS-IFC | yes | asymcipher:RSA | OAEP; 2048, 3072, 4096 bits; SHA-2 or SHA-3
 ML-KEM EncapDecap | yes | kem:ML-KEM-768, kem:ML-KEM-1024, kem:SecP384r1MLKEM1024 | SecP384r1MLKEM1024 pairs ML-KEM-1024 with ECDH
 ML-KEM KeyGen | yes | keymgmt:ML-KEM-768, keymgmt:ML-KEM-1024, keymgmt:SecP384r1MLKEM1024 |
 PBKDF | yes | kdf:PBKDF2 |
-RSA KeyGen | no | | no entry point: key generation is refused
+RSA KeyGen | yes | keymgmt:RSA, keymgmt:RSA-PSS | 2048, 3072, 4096 bits
 RSA SigGen | yes | signature:RSA, keymgmt:RSA, keymgmt:RSA-PSS | 2048, 3072, 4096 bits
 RSA SigVer | yes | signature:RSA |
 SHA2-224 | yes | digest:SHA2-224 |

@@ -225,18 +225,21 @@ static void case_rsa(void) {
             CHECK(pc && EVP_PKEY_sign_init(pc) != 1, "rsa: signing with a public key is refused");
             EVP_PKEY_CTX_free(pc);
             pc = EVP_PKEY_CTX_new_from_pkey(G, g, NULL);
-            CHECK(pc && EVP_PKEY_encrypt_init(pc) != 1, "rsa: encryption is refused");
+            unsigned char ct[512];
+            size_t cl = sizeof ct;
+            CHECK(pc && (EVP_PKEY_encrypt_init(pc) != 1 || EVP_PKEY_encrypt(pc, ct, &cl, sig, 16) != 1), "rsa: encryption without OAEP is refused");
             EVP_PKEY_CTX_free(pc);
             EVP_PKEY *gp = priv_in(G, k);
             size_t gn = gp ? sign(G, gp, "SHA2-256", RSA_PKCS1_PADDING, 0, sig) : 0;
             CHECK(gn && verify(D, k, "SHA2-256", RSA_PKCS1_PADDING, 0, 0, MSG, sig, gn),
                   "rsa: the private key signs, and the default provider verifies it");
             pc = gp ? EVP_PKEY_CTX_new_from_pkey(G, gp, NULL) : NULL;
-            CHECK(pc && EVP_PKEY_decrypt_init(pc) != 1, "rsa: decryption is refused");
+            cl = sizeof ct;
+            CHECK(pc && (EVP_PKEY_decrypt_init(pc) != 1 || EVP_PKEY_decrypt(pc, ct, &cl, sig, gn) != 1), "rsa: decryption without OAEP is refused");
             EVP_PKEY_CTX_free(pc);
             EVP_PKEY_free(gp);
-            gp = EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)2048);
-            CHECK(gp == NULL, "rsa: key generation is refused");
+            gp = EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)1024);
+            CHECK(gp == NULL, "rsa: generation of a 1024-bit key is refused");
             EVP_PKEY_free(gp);
         }
         EVP_PKEY_free(g);

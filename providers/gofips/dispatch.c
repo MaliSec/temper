@@ -1046,8 +1046,8 @@ const OSSL_DISPATCH gofips_keymgmt_dispatch[] = {
     {0, NULL},
 };
 
-/* RSA keys and RSA signatures (rsa.go). No key generation, decryption or
- * encryption. */
+/* RSA keys and RSA signatures (rsa.go), key generation (rsa_gen.go). RSA-OAEP
+ * is in rsa_dispatch.c. */
 extern void *gofips_rsa_keymgmt_new(void *provctx);
 extern void *gofips_rsa_pss_keymgmt_new(void *provctx);
 extern void gofips_rsa_keymgmt_free(void *keydata);
@@ -1061,6 +1061,12 @@ extern int gofips_rsa_keymgmt_match(const void *keydata1, const void *keydata2, 
 extern int gofips_rsa_keymgmt_validate(const void *keydata, int selection, int checktype);
 extern void *gofips_rsa_keymgmt_dup(const void *keydata, int selection);
 extern const char *gofips_rsa_keymgmt_query_operation_name(int operation_id);
+extern void *gofips_rsa_keymgmt_gen_init(void *provctx, int selection, const OSSL_PARAM params[]);
+extern void *gofips_rsa_pss_keymgmt_gen_init(void *provctx, int selection, const OSSL_PARAM params[]);
+extern int gofips_rsa_keymgmt_gen_set_params(void *genctx, const OSSL_PARAM params[]);
+extern const OSSL_PARAM *gofips_rsa_keymgmt_gen_settable_params(void *genctx, void *provctx);
+extern void *gofips_rsa_keymgmt_gen(void *genctx, OSSL_CALLBACK *cb, void *cbarg);
+extern void gofips_rsa_keymgmt_gen_cleanup(void *genctx);
 
 const OSSL_PARAM gofips_rsa_key_types[] = {
     {OSSL_PKEY_PARAM_RSA_N, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
@@ -1109,6 +1115,11 @@ void gofips_build_rsa_export_params(OSSL_PARAM out[], unsigned char *const val[]
 
 const OSSL_DISPATCH gofips_rsa_keymgmt_dispatch[] = {
     {OSSL_FUNC_KEYMGMT_NEW, (OSSL_FUNC)gofips_rsa_keymgmt_new},
+    {OSSL_FUNC_KEYMGMT_GEN_INIT, (OSSL_FUNC)gofips_rsa_keymgmt_gen_init},
+    {OSSL_FUNC_KEYMGMT_GEN_SET_PARAMS, (OSSL_FUNC)gofips_rsa_keymgmt_gen_set_params},
+    {OSSL_FUNC_KEYMGMT_GEN_SETTABLE_PARAMS, (OSSL_FUNC)gofips_rsa_keymgmt_gen_settable_params},
+    {OSSL_FUNC_KEYMGMT_GEN, (OSSL_FUNC)gofips_rsa_keymgmt_gen},
+    {OSSL_FUNC_KEYMGMT_GEN_CLEANUP, (OSSL_FUNC)gofips_rsa_keymgmt_gen_cleanup},
     {OSSL_FUNC_KEYMGMT_FREE, (OSSL_FUNC)gofips_rsa_keymgmt_free},
     {OSSL_FUNC_KEYMGMT_HAS, (OSSL_FUNC)gofips_rsa_keymgmt_has},
     {OSSL_FUNC_KEYMGMT_IMPORT, (OSSL_FUNC)gofips_rsa_keymgmt_import},
@@ -1127,6 +1138,11 @@ const OSSL_DISPATCH gofips_rsa_keymgmt_dispatch[] = {
 /* RSA-PSS keys: the same operations, PSS only */
 const OSSL_DISPATCH gofips_rsa_pss_keymgmt_dispatch[] = {
     {OSSL_FUNC_KEYMGMT_NEW, (OSSL_FUNC)gofips_rsa_pss_keymgmt_new},
+    {OSSL_FUNC_KEYMGMT_GEN_INIT, (OSSL_FUNC)gofips_rsa_pss_keymgmt_gen_init},
+    {OSSL_FUNC_KEYMGMT_GEN_SET_PARAMS, (OSSL_FUNC)gofips_rsa_keymgmt_gen_set_params},
+    {OSSL_FUNC_KEYMGMT_GEN_SETTABLE_PARAMS, (OSSL_FUNC)gofips_rsa_keymgmt_gen_settable_params},
+    {OSSL_FUNC_KEYMGMT_GEN, (OSSL_FUNC)gofips_rsa_keymgmt_gen},
+    {OSSL_FUNC_KEYMGMT_GEN_CLEANUP, (OSSL_FUNC)gofips_rsa_keymgmt_gen_cleanup},
     {OSSL_FUNC_KEYMGMT_FREE, (OSSL_FUNC)gofips_rsa_keymgmt_free},
     {OSSL_FUNC_KEYMGMT_HAS, (OSSL_FUNC)gofips_rsa_keymgmt_has},
     {OSSL_FUNC_KEYMGMT_IMPORT, (OSSL_FUNC)gofips_rsa_keymgmt_import},
@@ -1271,7 +1287,7 @@ const OSSL_ALGORITHM gofips_keymgmt_algorithms[] = {
     {"EC:id-ecPublicKey:1.2.840.10045.2.1", "provider=gofips,fips=yes", gofips_keymgmt_dispatch,
      "EC P-224, P-256, P-384 and P-521 keys (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"RSA:rsaEncryption:1.2.840.113549.1.1.1", "provider=gofips,fips=yes", gofips_rsa_keymgmt_dispatch,
-     "RSA keys, for signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "RSA keys (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     /* libssl enables the rsa_pss_rsae_* TLS 1.3 signature algorithms only
      * if an RSA-PSS key type can be fetched. Keys with RSA-PSS
      * restrictions are refused at import: they would not be enforced. */

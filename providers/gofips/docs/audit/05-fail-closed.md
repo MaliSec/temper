@@ -15,7 +15,7 @@ GCM detail is on page 03.
 |---|---|---|---|
 | N1 | MD5 under `provider=gofips` | no digest computed (OpenSSL 3: the refused row fails at init; OpenSSL 4: not fetchable); default serves | E-01, E-45 |
 | N2 | MD5 fetch, default absent | createHash('md5') throws | E-14 |
-| N3/N4 | ChaCha20 fetch / RSA key generation | refused | E-03 |
+| N3/N4 | ChaCha20 fetch / RSA key generation outside CAVP's parameters | refused | E-03 / E-48 |
 | N5 | TLS 1.2 CBC-only or non-EMS peer; TLS 1.1 client | refused | E-42, E-13 |
 | N6-N8 | ChaCha ciphers / X25519 / RSA-only sigalgs (the server holds only an ECDSA key) | refused | E-13 |
 | N9/N10 | Module missing / conf without a provider | CSPRNG assert rc=134/139 | E-14 |
@@ -26,7 +26,7 @@ GCM detail is on page 03.
 | N16 | SHA-1 fetched with `fips=yes`; HMAC with SHA-1 | refused | E-01, E-14 |
 | N17 | SHA-1 under `GODEBUG=fips140=only` | fetch succeeds, init fails cleanly, no hang | E-37 (strict-mode runs) |
 | N18 | PBKDF2 outside SP 800-132 (short salt or key, SHA-1, no digest, iterations of 0 or less); SHAKE with no output length | refused | E-39 |
-| N19 | RSA: decryption, encryption, key generation, a non-approved or inconsistent key, a private key of an untested size, SHA-1, a PSS salt longer than the hash; EC: curves other than P-224, P-256, P-384 and P-521, explicit curve parameters | refused | E-40, E-46, E-49 |
+| N19 | RSA: encryption and decryption other than OAEP with SHA-2 or SHA-3, a non-approved or inconsistent key, a private key of an untested size, SHA-1, a PSS salt longer than the hash; EC: curves other than P-224, P-256, P-384 and P-521, explicit curve parameters | refused | E-40, E-46, E-48, E-49 |
 | N20 | Ed25519ctx; ML-KEM-512; an ML-KEM private key without its seed; ECDH with P-224; ECDSA with SHA-1 | refused | E-49 |
 | N21 | CMAC with AES-192 or over 64 KiB; KBKDF outside the module's one format; cSHAKE output outside 2 to 8192 bytes; SSHKDF, KMAC | refused | E-50 |
 

@@ -26,7 +26,7 @@ cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldf
 sha256sum /tmp/modematrix/gofips.so | cut -d' ' -f1 > $O/artifact.sha256
 date -u +%Y-%m-%dT%H:%M:%SZ > $O/date.txt
 
-for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 rsa_sign cmac_kdf curves_mlkem tls12 aes_sha2 approved_coverage; do
+for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 rsa_sign rsa_keygen_oaep cmac_kdf curves_mlkem tls12 aes_sha2 approved_coverage; do
   cc -o /tmp/$b $T/$b.c $OSSL -lpthread -ldl || { echo "compile failed: $b"; exit 1; }
 done
 
@@ -90,6 +90,15 @@ for mode in on only; do
   ( cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
     -run '^TestCurves' -v . 2>&1 | grep -vE '^=== RUN' | strip_times ) || failed "go test curves fips140=$mode"
 done > $O/curves-mlkem-run.body
+
+say "RSA key generation and OAEP (E-48)"
+for mode in on only; do
+  echo "== GODEBUG=fips140=$mode"
+  GODEBUG=fips140=$mode /tmp/rsa_keygen_oaep /tmp/modematrix 2>&1 || failed "rsa_keygen_oaep fips140=$mode"
+  echo; echo "== go test -run '^TestOAEP' -v ., GODEBUG=fips140=$mode"
+  ( cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
+    -run '^TestOAEP' -v . 2>&1 | grep -vE '^=== RUN' | strip_times ) || failed "go test OAEP fips140=$mode"
+done > $O/rsa-oaep-run.body
 
 say "TLS 1.2 (E-42)"
 for mode in on only; do
