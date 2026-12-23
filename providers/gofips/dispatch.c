@@ -1024,8 +1024,8 @@ const OSSL_DISPATCH gofips_keymgmt_dispatch[] = {
     {0, NULL},
 };
 
-/* RSA public keys and RSA signature verification (rsa.go). No private
- * keys, key generation, signing or encryption. */
+/* RSA keys and RSA signatures (rsa.go). No key generation, decryption or
+ * encryption. */
 extern void *gofips_rsa_keymgmt_new(void *provctx);
 extern void *gofips_rsa_pss_keymgmt_new(void *provctx);
 extern void gofips_rsa_keymgmt_free(void *keydata);
@@ -1046,6 +1046,19 @@ const OSSL_PARAM gofips_rsa_key_types[] = {
     {NULL, 0, NULL, 0, 0},
 };
 
+/* A key pair, in the order the export builder and rsa.go use. */
+const OSSL_PARAM gofips_rsa_keypair_types[] = {
+    {OSSL_PKEY_PARAM_RSA_N, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_E, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_D, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_FACTOR1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_FACTOR2, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_EXPONENT1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_EXPONENT2, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_COEFFICIENT1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {NULL, 0, NULL, 0, 0},
+};
+
 const OSSL_PARAM gofips_rsa_keymgmt_params[] = {
     {OSSL_PKEY_PARAM_BITS, OSSL_PARAM_INTEGER, NULL, 0, 0},
     {OSSL_PKEY_PARAM_SECURITY_BITS, OSSL_PARAM_INTEGER, NULL, 0, 0},
@@ -1053,15 +1066,23 @@ const OSSL_PARAM gofips_rsa_keymgmt_params[] = {
     {OSSL_PKEY_PARAM_DEFAULT_DIGEST, OSSL_PARAM_UTF8_STRING, NULL, 0, 0},
     {OSSL_PKEY_PARAM_RSA_N, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
     {OSSL_PKEY_PARAM_RSA_E, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_D, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_FACTOR1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_FACTOR2, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_EXPONENT1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_EXPONENT2, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {OSSL_PKEY_PARAM_RSA_COEFFICIENT1, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
     {NULL, 0, NULL, 0, 0},
 };
 
-int gofips_build_rsa_export_params(OSSL_PARAM out[], const unsigned char *n, size_t nlen,
-                                   const unsigned char *e, size_t elen) {
-    out[0] = (OSSL_PARAM){OSSL_PKEY_PARAM_RSA_N, OSSL_PARAM_UNSIGNED_INTEGER, (void *)n, nlen, 0};
-    out[1] = (OSSL_PARAM){OSSL_PKEY_PARAM_RSA_E, OSSL_PARAM_UNSIGNED_INTEGER, (void *)e, elen, 0};
-    out[2] = (OSSL_PARAM){NULL, 0, NULL, 0, 0};
-    return 2;
+/* out holds count + 1 entries: the first count values of the table above. */
+void gofips_build_rsa_export_params(OSSL_PARAM out[], unsigned char *const val[], const size_t len[], int count) {
+    for (int i = 0; i < count; i++) {
+        out[i] = gofips_rsa_keypair_types[i];
+        out[i].data = val[i];
+        out[i].data_size = len[i];
+    }
+    out[count] = (OSSL_PARAM){NULL, 0, NULL, 0, 0};
 }
 
 const OSSL_DISPATCH gofips_rsa_keymgmt_dispatch[] = {
@@ -1081,7 +1102,7 @@ const OSSL_DISPATCH gofips_rsa_keymgmt_dispatch[] = {
     {0, NULL},
 };
 
-/* RSA-PSS keys: the same operations, PSS verification only */
+/* RSA-PSS keys: the same operations, PSS only */
 const OSSL_DISPATCH gofips_rsa_pss_keymgmt_dispatch[] = {
     {OSSL_FUNC_KEYMGMT_NEW, (OSSL_FUNC)gofips_rsa_pss_keymgmt_new},
     {OSSL_FUNC_KEYMGMT_FREE, (OSSL_FUNC)gofips_rsa_keymgmt_free},
@@ -1102,6 +1123,12 @@ const OSSL_DISPATCH gofips_rsa_pss_keymgmt_dispatch[] = {
 extern void *gofips_rsa_sig_newctx(void *provctx, const char *propq);
 extern void gofips_rsa_sig_freectx(void *sctx);
 extern void *gofips_rsa_sig_dupctx(void *sctx);
+extern int gofips_rsa_sig_sign_init(void *sctx, void *provkey, const OSSL_PARAM params[]);
+extern int gofips_rsa_sig_sign(void *sctx, unsigned char *sig, size_t *siglen, size_t sigsize, const unsigned char *tbs, size_t tbslen);
+extern int gofips_rsa_sig_digest_sign_init(void *sctx, const char *mdname, void *provkey, const OSSL_PARAM params[]);
+extern int gofips_rsa_sig_digest_sign(void *sctx, unsigned char *sig, size_t *siglen, size_t sigsize, const unsigned char *tbs, size_t tbslen);
+extern int gofips_rsa_sig_digest_sign_update(void *sctx, const unsigned char *data, size_t datalen);
+extern int gofips_rsa_sig_digest_sign_final(void *sctx, unsigned char *sig, size_t *siglen, size_t sigsize);
 extern int gofips_rsa_sig_verify_init(void *sctx, void *provkey, const OSSL_PARAM params[]);
 extern int gofips_rsa_sig_verify(void *sctx, const unsigned char *sig, size_t siglen, const unsigned char *tbs, size_t tbslen);
 extern int gofips_rsa_sig_digest_verify_init(void *sctx, const char *mdname, void *provkey, const OSSL_PARAM params[]);
@@ -1135,6 +1162,12 @@ const OSSL_DISPATCH gofips_rsa_sig_dispatch[] = {
     {OSSL_FUNC_SIGNATURE_NEWCTX, (OSSL_FUNC)gofips_rsa_sig_newctx},
     {OSSL_FUNC_SIGNATURE_FREECTX, (OSSL_FUNC)gofips_rsa_sig_freectx},
     {OSSL_FUNC_SIGNATURE_DUPCTX, (OSSL_FUNC)gofips_rsa_sig_dupctx},
+    {OSSL_FUNC_SIGNATURE_SIGN_INIT, (OSSL_FUNC)gofips_rsa_sig_sign_init},
+    {OSSL_FUNC_SIGNATURE_SIGN, (OSSL_FUNC)gofips_rsa_sig_sign},
+    {OSSL_FUNC_SIGNATURE_DIGEST_SIGN_INIT, (OSSL_FUNC)gofips_rsa_sig_digest_sign_init},
+    {OSSL_FUNC_SIGNATURE_DIGEST_SIGN, (OSSL_FUNC)gofips_rsa_sig_digest_sign},
+    {OSSL_FUNC_SIGNATURE_DIGEST_SIGN_UPDATE, (OSSL_FUNC)gofips_rsa_sig_digest_sign_update},
+    {OSSL_FUNC_SIGNATURE_DIGEST_SIGN_FINAL, (OSSL_FUNC)gofips_rsa_sig_digest_sign_final},
     {OSSL_FUNC_SIGNATURE_VERIFY_INIT, (OSSL_FUNC)gofips_rsa_sig_verify_init},
     {OSSL_FUNC_SIGNATURE_VERIFY, (OSSL_FUNC)gofips_rsa_sig_verify},
     {OSSL_FUNC_SIGNATURE_DIGEST_VERIFY_INIT, (OSSL_FUNC)gofips_rsa_sig_digest_verify_init},
@@ -1215,12 +1248,12 @@ const OSSL_ALGORITHM gofips_keymgmt_algorithms[] = {
     {"EC:id-ecPublicKey:1.2.840.10045.2.1", "provider=gofips,fips=yes", gofips_keymgmt_dispatch,
      "EC P-256 and P-384 keymgmt (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"RSA:rsaEncryption:1.2.840.113549.1.1.1", "provider=gofips,fips=yes", gofips_rsa_keymgmt_dispatch,
-     "RSA public keys, for verification (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "RSA keys, for signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     /* libssl enables the rsa_pss_rsae_* TLS 1.3 signature algorithms only
      * if an RSA-PSS key type can be fetched. Keys with RSA-PSS
      * restrictions are refused at import: they would not be enforced. */
     {"RSA-PSS:RSASSA-PSS:1.2.840.113549.1.1.10:rsassaPss", "provider=gofips,fips=yes", gofips_rsa_pss_keymgmt_dispatch,
-     "RSA-PSS public keys without restrictions, for verification (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "RSA-PSS keys without restrictions, for signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"HMAC", "provider=gofips,fips=yes", gofips_hmac_keymgmt_dispatch,
      "HMAC keys, for HMAC signatures such as the TLS 1.3 PSK binder (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
@@ -1306,7 +1339,7 @@ const OSSL_ALGORITHM gofips_sig_algorithms[] = {
     {"ECDSA", "provider=gofips,fips=yes", gofips_sig_dispatch,
      "ECDSA P-256 and P-384 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"RSA:rsaEncryption:1.2.840.113549.1.1.1", "provider=gofips,fips=yes", gofips_rsa_sig_dispatch,
-     "RSA PKCS#1 v1.5 and PSS verification (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+     "RSA PKCS#1 v1.5 and PSS signatures (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"HMAC", "provider=gofips,fips=yes", gofips_hmac_sig_dispatch,
      "HMAC with SHA-2 or SHA-3, keys of 112 bits or more; TLS 1.3 PSK binder (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},

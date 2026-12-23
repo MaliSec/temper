@@ -22,12 +22,12 @@ CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=
 res "GOFIPS140 marker" "$(go version -m /tmp/m/gofips.so | awk '$2 ~ /^GOFIPS140=/ {print $2}')"
 for mode in on only; do
   out=$(CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
-    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM' -v . 2>&1)
+    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM|TestRSA' -v . 2>&1)
   res "go test fips140=$mode" "$(echo "$out" | grep -c '^--- PASS') pass, $(echo "$out" | grep -c '^--- FAIL') fail"
 done
 T=/work/providers/gofips/testdata
 build() { cc -o "/tmp/$1" "$T/$1.c" $OSSL -lpthread 2>/tmp/cc.err || { echo "compile FAILED: $1"; cat /tmp/cc.err; }; }
-for b in tls13_handshake provider_acceptance differential_repro regtest guardtest audreg ecboundary paramshape13 sha3_pbkdf2 rsa_p384 tls12 config_pref; do build $b; done
+for b in tls13_handshake provider_acceptance differential_repro regtest guardtest audreg ecboundary paramshape13 sha3_pbkdf2 rsa_p384 rsa_sign tls12 config_pref; do build $b; done
 cd /tmp/m
 for mode in on only; do res "tls13_handshake fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/tls13_handshake /tmp/m 2>&1 | grep 'TLS13 HANDSHAKE' | tail -1)"; done
 res "C acceptance" "$(GOFIPS_SO=/tmp/m/gofips.so GODEBUG=fips140=on /tmp/provider_acceptance 2>&1 | grep -E 'ALL CHECKS|FAIL' | tail -1)"
@@ -50,6 +50,7 @@ res "ecboundary" "$(GODEBUG=fips140=on /tmp/ecboundary /tmp/m 2>&1 | grep -E 'AL
 res "paramshape13" "$(GODEBUG=fips140=on /tmp/paramshape13 /tmp/m 2>&1 | grep -E 'PARAMSHAPE13:' | tail -1)"
 res "sha3_pbkdf2" "$(GODEBUG=fips140=on /tmp/sha3_pbkdf2 /tmp/m 2>&1 | grep -E 'SHA3PBKDF2:' | tail -1) ($(GODEBUG=fips140=on /tmp/sha3_pbkdf2 /tmp/m 2>&1 | grep -c '^PASS') checks)"
 for mode in on only; do res "rsa_p384 fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/rsa_p384 /tmp/m 2>&1 | grep -E '^RSAP384:' | tail -1)"; done
+for mode in on only; do res "rsa_sign fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/rsa_sign /tmp/m 2>&1 | grep -E '^RSASIGN:' | tail -1)"; done
 for mode in on only; do res "tls12 fips140=$mode" "$(GODEBUG=fips140=$mode /tmp/tls12 /tmp/m 2>&1 | grep -E '^TLS12:' | tail -1)"; done
 # Real client/server handshake with -groups P-256 (alias) and gofips as client.
 cd /tmp

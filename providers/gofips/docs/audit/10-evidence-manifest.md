@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 10 Evidence manifest
@@ -19,10 +19,10 @@ the release commit:
   against the shipped `gofips.so` from the release's `temper-gofips`
   package (`gofips-shipped.txt` gives its digest and build marker): C
   acceptance, differential, regtest, GCM lifecycle and caller contract,
-  TLS 1.3 and TLS 1.2, SHA-3/PBKDF2, RSA/P-384, EC boundary, panic
-  containment, parameter handling. The Node integration, interop, X509 and
-  legacy-constructor runners build their own provider, with the debug
-  tracing or poisoned variants their checks need.
+  TLS 1.3 and TLS 1.2, SHA-3/PBKDF2, RSA/P-384, RSA signing, EC boundary,
+  panic containment, parameter handling. The Node integration, interop,
+  X509 and legacy-constructor runners build their own provider, with the
+  debug tracing or poisoned variants their checks need.
 - `RELEASE.txt`: the release, commit and workflow run. `SHA256SUMS`
   covers every file.
 
@@ -91,3 +91,4 @@ program output is changed.
 | E-43 | Release suites against the shipped provider | suites-x86_64/ and suites-aarch64/ in the bundle; gofips-shipped.txt names the package and `gofips.so` digests the suites ran against |
 | E-44 | OpenSSL 3 and 4 in one process | dual_openssl.c, run by run-dual-openssl.sh in CI (gofips-dual-openssl.log) and in the capture's 3.6.5 matrix: OpenSSL 3.6.5 and 4.0.3 loaded together, each with the config the images ship, share one `gofips.so` built against the OpenSSL 4.0.3 headers; per library, SHA-256/384 and HMAC-SHA256 known answers, MD5 unusable, every digest served by gofips, PEM keys loaded and RAND, then 4 threads per library interleaved |
 | E-45 | The config's gofips preference | config_pref.c in the capture matrix (OpenSSL 3.0.13, 3.5, 3.6.5, 4.0.3), with the config the images ship: SHA-1 and SHA-256 resolve to gofips, MD5 computes nothing (OpenSSL 3: gofips's refused row; OpenSSL 4: not registered), PEM private and public keys load |
+| E-46 | RSA signing, TLS with RSA certificates | rsa_sign.c + rsa_siggen_kat.h + rsa_test.go + rsa-sign-run.log, fips140=on and only: PKCS#1 v1.5 signatures equal NIST CAVP's SigGen vectors (2048 and 3072 bits) and the default provider's (2048, 3072, 4096), PSS signatures verify in the default provider and the reverse; PEM, DER and by-value import, export, dup and checks; the refusals of page 03; TLS 1.3 and 1.2 with RSA and RSA-PSS certificates, gofips as server and as client with a certificate; the module's service indicator reports each served signature as approved. tests/smoke-fips.sh: Node and Python servers with an RSA certificate |

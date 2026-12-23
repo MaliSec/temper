@@ -231,7 +231,7 @@ int main(void) {
     CHECK(chacha == NULL, "negative: ChaCha20-Poly1305 NOT fetchable (unregistered)");
     if (chacha) EVP_CIPHER_free(chacha);
     EVP_PKEY_CTX *rctx = EVP_PKEY_CTX_new_from_name(NULL, "RSA", "provider=gofips");
-    CHECK(rctx == NULL || EVP_PKEY_keygen_init(rctx) <= 0, "negative: RSA key generation refused (RSA is verification only)");
+    CHECK(rctx == NULL || EVP_PKEY_keygen_init(rctx) <= 0, "negative: RSA key generation refused (RSA keys are imported)");
     if (rctx) EVP_PKEY_CTX_free(rctx);
 
     /* --- Go-side evidence --- */

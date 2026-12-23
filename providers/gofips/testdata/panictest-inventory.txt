@@ -198,7 +198,11 @@ rsa-keymgmt: 13 exports
   gofips_rsa_keymgmt_query_operation_name
   gofips_rsa_keymgmt_validate
   gofips_rsa_pss_keymgmt_new
-rsa-sig: 13 exports
+rsa-sig: 19 exports
+  gofips_rsa_sig_digest_sign
+  gofips_rsa_sig_digest_sign_final
+  gofips_rsa_sig_digest_sign_init
+  gofips_rsa_sig_digest_sign_update
   gofips_rsa_sig_digest_verify
   gofips_rsa_sig_digest_verify_final
   gofips_rsa_sig_digest_verify_init
@@ -210,6 +214,8 @@ rsa-sig: 13 exports
   gofips_rsa_sig_newctx
   gofips_rsa_sig_set_ctx_params
   gofips_rsa_sig_settable_ctx_params
+  gofips_rsa_sig_sign
+  gofips_rsa_sig_sign_init
   gofips_rsa_sig_verify
   gofips_rsa_sig_verify_init
 sha3: 19 exports

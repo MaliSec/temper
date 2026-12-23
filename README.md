@@ -61,8 +61,9 @@ and usage.
 The `-fips` images load only the gofips OpenSSL provider
 ([providers/gofips](providers/gofips/README.md)), so OpenSSL has no other
 provider to fall back to. They serve a narrower set of algorithms than
-their base images: TLS 1.3, and TLS 1.2 with AES-GCM only; no RSA private
-keys, no MD5. Their READMEs list what is served and what is refused.
+their base images: TLS 1.3, and TLS 1.2 with AES-GCM only; RSA for
+signatures only (no decryption or key generation), no MD5. Their READMEs
+list what is served and what is refused.
 
 ## How images are hardened
 

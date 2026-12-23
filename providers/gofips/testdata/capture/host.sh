@@ -26,7 +26,7 @@ cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldf
 sha256sum /tmp/modematrix/gofips.so | cut -d' ' -f1 > $O/artifact.sha256
 date -u +%Y-%m-%dT%H:%M:%SZ > $O/date.txt
 
-for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 tls12; do
+for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 rsa_sign tls12; do
   cc -o /tmp/$b $T/$b.c $OSSL -lpthread -ldl || { echo "compile failed: $b"; exit 1; }
 done
 
@@ -63,6 +63,15 @@ for mode in on only; do
   echo "== GODEBUG=fips140=$mode"
   GODEBUG=fips140=$mode /tmp/rsa_p384 /tmp/modematrix 2>&1 || failed "rsa_p384 fips140=$mode"
 done > $O/rsa-p384-run.body
+
+say "RSA signing and TLS with RSA certificates (E-46)"
+for mode in on only; do
+  echo "== GODEBUG=fips140=$mode"
+  GODEBUG=fips140=$mode /tmp/rsa_sign /tmp/modematrix 2>&1 || failed "rsa_sign fips140=$mode"
+  echo; echo "== go test -run '^TestRSA' -v ., GODEBUG=fips140=$mode"
+  ( cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
+    -run '^TestRSA' -v . 2>&1 | grep -vE '^=== RUN' | strip_times ) || failed "go test RSA fips140=$mode"
+done > $O/rsa-sign-run.body
 
 say "TLS 1.2 (E-42)"
 for mode in on only; do

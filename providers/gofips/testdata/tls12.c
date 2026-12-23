@@ -635,9 +635,12 @@ int main(int argc, char **argv) {
         run_case("default client -> gofips server:", D, G, ecdsa[s], 0, ek, ekl, ec, ecl);
         run_case("gofips client -> gofips server: ", G, G, ecdsa[s], 0, ek, ekl, ec, ecl);
     }
-    /* RSA certificates: gofips verifies RSA (it does not sign with it) */
-    run_case("gofips client -> default RSA server:", G, D, "ECDHE-RSA-AES128-GCM-SHA256", 1, rk, rkl, rc, rcl);
-    run_case("gofips client -> default RSA server:", G, D, "ECDHE-RSA-AES256-GCM-SHA384", 1, rk, rkl, rc, rcl);
+    const char *rsa[] = {"ECDHE-RSA-AES128-GCM-SHA256", "ECDHE-RSA-AES256-GCM-SHA384"};
+    for (int s = 0; s < 2; s++) {
+        run_case("gofips client -> default RSA server:", G, D, rsa[s], 1, rk, rkl, rc, rcl);
+        run_case("default client -> gofips RSA server:", D, G, rsa[s], 1, rk, rkl, rc, rcl);
+        run_case("gofips client -> gofips RSA server: ", G, G, rsa[s], 1, rk, rkl, rc, rcl);
+    }
 
     must_fail("a default server without the extended master secret (gofips client)", G, D,
               ecdsa[0], ecdsa[0], 0, SSL_OP_NO_EXTENDED_MASTER_SECRET, ek, ekl, ec, ecl);
@@ -650,6 +653,7 @@ int main(int argc, char **argv) {
     must_fail("ChaCha20-Poly1305 (gofips client)", G, D, "ECDHE-ECDSA-CHACHA20-POLY1305", "ECDHE-ECDSA-CHACHA20-POLY1305",
               0, 0, ek, ekl, ec, ecl);
     must_fail("RSA key exchange (gofips client)", G, D, "AES128-GCM-SHA256", "AES128-GCM-SHA256", 0, 0, rk, rkl, rc, rcl);
+    must_fail("RSA key exchange (gofips server)", D, G, "AES128-GCM-SHA256", "AES128-GCM-SHA256", 0, 0, rk, rkl, rc, rcl);
 
     printf("%s\n", fails ? "TLS12: FAILURES" : "TLS12: ALL PASS");
     return fails ? 1 : 0;

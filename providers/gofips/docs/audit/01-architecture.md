@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 01 Executive architecture
@@ -27,7 +27,7 @@ provider interface.
 +--------------------------------------------------------------+
 | Go Cryptographic Module v1.0.0 (CMVP #5247)                    |
 |   SHA-2/3, HMAC, HKDF, PBKDF2, TLS 1.2 KDF, AES-GCM,           |
-|   AES block, EC P-256/P-384, RSA verify, CTR DRBG              |
+|   AES block, EC P-256/P-384, RSA signatures, CTR DRBG          |
 +--------------------------------------------------------------+
 ```
 

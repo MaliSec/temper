@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-19
+last_updated: 2026-12-23
 ---
 
 # 09 Limitations
@@ -49,14 +49,28 @@ last_updated: 2026-11-19
 
 ## RSA, P-384, PBKDF2 and SHA-3
 
-- RSA is verification only. Applications cannot hold an RSA private key,
-  so a TLS server or client certificate must use an ECDSA key.
-- RSA verification refuses keys the module marks non-approved (a modulus
-  under 2048 bits or of odd length, e of 2^16 or less) and PSS salts longer
-  than the hash. PSS with salt length "auto" accepts only a salt of the
-  digest length, because Go cannot report the salt length it detected; an
-  explicit salt length of 0 is refused for the same reason (E-40).
-- A private RSA key, or an EC key with explicit curve parameters, that
+- RSA is for signatures only. Decryption, and with it TLS 1.2 RSA key
+  exchange, encryption and key generation are refused; create RSA keys
+  outside the image and import them (E-46).
+- RSA refuses keys the module marks non-approved (a modulus under 2048
+  bits or of odd length, e of 2^16 or less, more than two primes, primes of
+  different lengths) and PSS salts longer than the hash. PSS with salt
+  length "auto" signs with, and accepts only, a salt of the digest length,
+  because Go cannot report the salt length it detected; an explicit salt
+  length of 0 is refused for the same reason, and so is "max". The default
+  provider signs with the longest salt for "auto"; a verifier that insists
+  on that length rejects the signature (E-40, E-46).
+- CAVP tested RSA signatures at 2048, 3072 and 4096 bits, with a PSS salt
+  of the hash length. Signing is limited to these. Verification also
+  accepts other even moduli above 2048 bits and shorter explicit salts,
+  which the module reports as approved (E-46).
+- The module does not test an imported RSA key's factors for primality. It
+  verifies each signature before returning it, so a key with a composite
+  factor signs nothing (E-46).
+- The provider zeroes its own copy of an RSA private key when the key is
+  freed. The module has no zeroization call for the copy it holds (SP Table
+  16: zeroized on reboot or unload).
+- An RSA private key, or an EC key with explicit curve parameters, that
   gofips refuses at import can remain a libcrypto legacy key object.
   Every cryptographic operation on it fails, and a certificate chain
   containing an explicit-parameter key fails verification (E-40).
@@ -81,11 +95,12 @@ last_updated: 2026-11-19
 - The claim covers operations that reach the provider through OpenSSL's EVP
   interface. libcrypto's deprecated low-level APIs compute in libcrypto
   itself: DH (`DH_generate_key`), EC (`EC_KEY_generate_key`,
-  `ECDH_compute_key`, `ECDSA_do_sign`, `EC_POINT_mul`) and BIGNUM prime
-  generation. In node-fips these back `createDiffieHellman` and
-  `getDiffieHellman`, `generatePrime` and `checkPrime`, and
-  `ECDH.setPrivateKey` and `ECDH.convertKey`; a preloaded guard
-  (`temper-node-fips`, via `NODE_OPTIONS`) makes those APIs throw. An
+  `ECDH_compute_key`, `ECDSA_do_sign`, `EC_POINT_mul`), RSA
+  (`RSA_generate_key_ex`, `RSA_sign`, `RSA_private_decrypt`) and BIGNUM
+  prime generation. In node-fips the DH, EC and prime functions back
+  `createDiffieHellman` and `getDiffieHellman`, `generatePrime` and
+  `checkPrime`, and `ECDH.setPrivateKey` and `ECDH.convertKey`; a preloaded
+  guard (`temper-node-fips`, via `NODE_OPTIONS`) makes those APIs throw. An
   application that replaces `NODE_OPTIONS` without the guard's `--require`
   removes it (images/node-fips/README.md). Native addons that call these
   libcrypto APIs directly are outside the claim.

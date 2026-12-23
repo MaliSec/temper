@@ -1,10 +1,9 @@
 package main
 
-// rsa.go: RSA public keys and RSA signature verification (PKCS#1 v1.5 and
-// PSS), for certificate chains and TLS 1.3 peers that use RSA. Verification
-// only: the key manager imports public keys and refuses private ones, and
-// the signature operation has no sign entry points. crypto/rsa in a
-// GOFIPS140 build is the module's FIPS 186-5 RSA SigVer (SP 5247 Table 6).
+// rsa.go: RSA keys and RSA signatures (PKCS#1 v1.5 and PSS), for certificate
+// chains and TLS with RSA certificates. Signatures only: no decryption,
+// encryption or key generation. crypto/rsa in a GOFIPS140 build is the
+// module's FIPS 186-5 RSA SigGen and SigVer (SP 5247 Table 6).
 
 // #define OSSL_provider_init SUPPRESSED_OSSL_provider_init
 // #include <openssl/core_dispatch.h>
@@ -14,16 +13,19 @@ package main
 // #include <stdlib.h>
 //
 // extern const OSSL_PARAM gofips_rsa_key_types[3];
-// extern const OSSL_PARAM gofips_rsa_keymgmt_params[7];
+// extern const OSSL_PARAM gofips_rsa_keypair_types[9];
+// extern const OSSL_PARAM gofips_rsa_keymgmt_params[13];
 // extern const OSSL_PARAM gofips_rsa_sig_settable_tbl[8];
 // extern const OSSL_PARAM gofips_rsa_sig_gettable_tbl[4];
-// extern int gofips_build_rsa_export_params(OSSL_PARAM out[], const unsigned char *n, size_t nlen, const unsigned char *e, size_t elen);
+// extern void gofips_build_rsa_export_params(OSSL_PARAM out[], unsigned char *const val[], const size_t len[], int count);
 // extern int gofips_call_param_cb(OSSL_CALLBACK *cb, void *cbarg, const OSSL_PARAM params[]);
 import "C"
 
 import (
 	cryptoc "crypto"
+	cryptorand "crypto/rand"
 	"crypto/rsa"
+	"crypto/subtle"
 	"hash"
 	"math"
 	"math/big"
@@ -50,9 +52,10 @@ const (
 )
 
 type rsaKey struct {
-	n   *big.Int
-	e   int
-	pss bool // an RSA-PSS key: PSS verification only
+	n    *big.Int
+	e    int
+	pss  bool            // an RSA-PSS key: PSS only
+	priv *rsa.PrivateKey // nil for a public key; checked by rsaPrivate
 }
 
 func regGetRsaKey(id uint64) *rsaKey {
@@ -61,6 +64,78 @@ func regGetRsaKey(id uint64) *rsaKey {
 }
 
 func (k *rsaKey) pub() *rsa.PublicKey { return &rsa.PublicKey{N: k.n, E: k.e} }
+
+// approved is false for keys the module marks non-approved
+// (rsa.checkPublicKey): FIPS 186-5 sections 5.1 and 5.5(e).
+func (k *rsaKey) approved() bool {
+	bits := k.n.BitLen()
+	return bits >= 2048 && bits%2 == 0 && k.e > 1<<16
+}
+
+// testedSize is true for the moduli CAVP tested for RSA SigGen (A6650,
+// A8668). The module reports other even sizes above 2048 as approved too;
+// private keys are limited to the tested ones.
+func testedSize(bits int) bool { return bits == 2048 || bits == 3072 || bits == 4096 }
+
+// rsaSecrets lists the private values in the order of
+// gofips_rsa_keypair_types: d, p, q, dP, dQ, qInv.
+func rsaSecrets(p *rsa.PrivateKey) []*big.Int {
+	return []*big.Int{p.D, p.Primes[0], p.Primes[1], p.Precomputed.Dp, p.Precomputed.Dq, p.Precomputed.Qinv}
+}
+
+func wipeBNs(vs []*big.Int) {
+	for _, v := range vs {
+		if v != nil {
+			clear(v.Bits())
+		}
+	}
+}
+
+// rsaPrivate builds a private key from d, p, q, dP, dQ, qInv (the CRT values
+// all set or all nil), or returns nil if the module would mark the key
+// non-approved, its size is not a tested one or its values disagree. The module does not check d when it
+// is given the CRT values, so it derives them from d here, checks those
+// against n and e, and the caller's are compared with the result.
+func rsaPrivate(k *rsaKey, v []*big.Int) *rsa.PrivateKey {
+	d, p, q, crt := v[0], v[1], v[2], v[3:]
+	if d == nil || p == nil || q == nil || !k.approved() || !testedSize(k.n.BitLen()) || p.BitLen() != q.BitLen() {
+		return nil
+	}
+	priv := &rsa.PrivateKey{PublicKey: *k.pub(), D: copyBN(d), Primes: []*big.Int{copyBN(p), copyBN(q)}}
+	priv.Precompute()
+	ok := priv.Validate() == nil
+	if ok && (crt[0] != nil || crt[1] != nil || crt[2] != nil) {
+		for i, derived := range rsaSecrets(priv)[3:] {
+			ok = ok && crt[i] != nil && secretEqual(crt[i], derived, (p.BitLen()+7)/8)
+		}
+	}
+	if !ok {
+		wipeBNs(rsaSecrets(priv))
+		return nil
+	}
+	return priv
+}
+
+func copyBN(x *big.Int) *big.Int { return new(big.Int).Set(x) }
+
+// dupRsaPrivate copies the values and shares the module's immutable key.
+func dupRsaPrivate(k *rsa.PrivateKey) *rsa.PrivateKey {
+	d := *k
+	d.D, d.Primes = copyBN(k.D), []*big.Int{copyBN(k.Primes[0]), copyBN(k.Primes[1])}
+	d.Precomputed.Dp, d.Precomputed.Dq, d.Precomputed.Qinv =
+		copyBN(k.Precomputed.Dp), copyBN(k.Precomputed.Dq), copyBN(k.Precomputed.Qinv)
+	return &d
+}
+
+func secretEqual(a, b *big.Int, size int) bool {
+	if a.BitLen() > size*8 || b.BitLen() > size*8 {
+		return false
+	}
+	x, y := a.FillBytes(make([]byte, size)), b.FillBytes(make([]byte, size))
+	defer clear(x)
+	defer clear(y)
+	return subtle.ConstantTimeCompare(x, y) == 1
+}
 
 // bnFromParam reads an OSSL_PARAM integer: native-endian (little-endian on
 // amd64 and arm64) for the integer types, big-endian for an octet string.
@@ -74,6 +149,7 @@ func bnFromParam(p *C.OSSL_PARAM) *big.Int {
 		for i := range b {
 			be[i] = b[len(b)-1-i]
 		}
+		defer clear(be) // it may be a private value
 		return new(big.Int).SetBytes(be)
 	}
 	if p.data_type == C.OSSL_PARAM_OCTET_STRING {
@@ -95,6 +171,7 @@ func bnLE(v *big.Int) []byte {
 // and data_size shrinks to the written length.
 func setBNParam(p *C.OSSL_PARAM, v *big.Int) bool {
 	le := bnLE(v)
+	defer clear(le) // it may be a private value
 	if p.data_type != C.OSSL_PARAM_UNSIGNED_INTEGER {
 		return false
 	}
@@ -167,6 +244,11 @@ func gofips_rsa_pss_keymgmt_new(provctx *C.void) C.uint64_t {
 
 //export gofips_rsa_keymgmt_free
 func gofips_rsa_keymgmt_free(keydata C.uint64_t) {
+	// The module's own copy has no zeroization call (SP Table 16).
+	if k := regGetRsaKey(uint64(keydata)); k != nil && k.priv != nil {
+		wipeBNs(rsaSecrets(k.priv))
+		k.priv = nil
+	}
 	regDel(uint64(keydata))
 }
 
@@ -174,7 +256,7 @@ func gofips_rsa_keymgmt_free(keydata C.uint64_t) {
 func gofips_rsa_keymgmt_has(keydata C.uint64_t, selection C.int) C.int {
 	return opGuard(func() C.int {
 		k := regGetRsaKey(uint64(keydata))
-		if k == nil || selection&selPrivate != 0 || (selection&selPublic != 0 && k.n == nil) {
+		if k == nil || (selection&selPrivate != 0 && k.priv == nil) || (selection&selPublic != 0 && k.n == nil) {
 			return 0
 		}
 		return 1
@@ -192,51 +274,101 @@ func rsaImport(keydata C.uint64_t, selection C.int, params *C.OSSL_PARAM) C.int 
 		return 0
 	}
 	var n, e *big.Int
+	secrets := make([]*big.Int, 6)
+	defer wipeBNs(secrets)
+	secret := func(i int, p *C.OSSL_PARAM) bool {
+		if selection&selPrivate == 0 {
+			return true // not asked for
+		}
+		secrets[i] = bnFromParam(p)
+		return secrets[i] != nil
+	}
 	for i := 0; i < paramCount(params); i++ {
 		p := paramAt(params, i)
 		if p.key == nil {
 			break
 		}
+		ok := true
 		switch C.GoString(p.key) {
 		case C.OSSL_PKEY_PARAM_RSA_N:
 			n = bnFromParam(p)
 		case C.OSSL_PKEY_PARAM_RSA_E:
 			e = bnFromParam(p)
 		case C.OSSL_PKEY_PARAM_RSA_D:
-			return 0 // private keys are not served
+			ok = secret(0, p)
+		case C.OSSL_PKEY_PARAM_RSA_FACTOR1:
+			ok = secret(1, p)
+		case C.OSSL_PKEY_PARAM_RSA_FACTOR2:
+			ok = secret(2, p)
+		case C.OSSL_PKEY_PARAM_RSA_EXPONENT1:
+			ok = secret(3, p)
+		case C.OSSL_PKEY_PARAM_RSA_EXPONENT2:
+			ok = secret(4, p)
+		case C.OSSL_PKEY_PARAM_RSA_COEFFICIENT1:
+			ok = secret(5, p)
 		default:
-			// RSA-PSS restrictions and anything else we would not enforce.
+			// Multi-prime keys, RSA-PSS restrictions and anything else we
+			// would not enforce.
+			ok = false
+		}
+		if !ok {
 			return 0
 		}
 	}
 	if n == nil || e == nil || n.Sign() <= 0 || n.Bit(0) == 0 || !e.IsInt64() || e.Int64() < 3 || e.Int64() > math.MaxInt32 || e.Bit(0) == 0 {
 		return 0
 	}
-	k.n, k.e = n, int(e.Int64())
+	in := &rsaKey{n: n, e: int(e.Int64())}
+	for _, v := range secrets {
+		if v == nil {
+			continue
+		}
+		if in.priv = rsaPrivate(in, secrets); in.priv == nil {
+			return 0
+		}
+		break
+	}
+	k.n, k.e, k.priv = in.n, in.e, in.priv
 	return 1
 }
 
 //export gofips_rsa_keymgmt_export
 func gofips_rsa_keymgmt_export(keydata C.uint64_t, selection C.int, cb *C.OSSL_CALLBACK, cbarg *C.void) C.int {
 	return opGuard(func() C.int {
+		// Private values are exported as the EC key manager exports its
+		// scalar: PEM and DER encoding need it.
 		k := regGetRsaKey(uint64(keydata))
-		if k == nil || k.n == nil || cb == nil || selection&selPrivate != 0 {
+		if k == nil || k.n == nil || cb == nil || (selection&selPrivate != 0 && k.priv == nil) {
 			return 0
 		}
-		n, e := bnLE(k.n), bnLE(big.NewInt(int64(k.e)))
-		cn, ce := C.CBytes(n), C.CBytes(e)
-		defer C.free(cn)
-		defer C.free(ce)
-		params := (*C.OSSL_PARAM)(C.malloc(C.size_t(unsafe.Sizeof(C.OSSL_PARAM{})) * 3))
+		vals := []*big.Int{k.n, big.NewInt(int64(k.e))}
+		if selection&selPrivate != 0 {
+			vals = append(vals, rsaSecrets(k.priv)...)
+		}
+		// C copies, zeroed and freed once the callback has read them.
+		bufs, lens := make([]*C.uchar, len(vals)), make([]C.size_t, len(vals))
+		for i, v := range vals {
+			le := bnLE(v)
+			c := C.CBytes(le)
+			clear(le)
+			bufs[i], lens[i] = (*C.uchar)(c), C.size_t(len(le))
+			defer func() {
+				clear(unsafe.Slice((*byte)(c), len(le)))
+				C.free(c)
+			}()
+		}
+		params := (*C.OSSL_PARAM)(C.malloc(C.size_t(unsafe.Sizeof(C.OSSL_PARAM{})) * C.size_t(len(vals)+1)))
 		defer C.free(unsafe.Pointer(params))
-		C.gofips_build_rsa_export_params(params, (*C.uchar)(cn), C.size_t(len(n)), (*C.uchar)(ce), C.size_t(len(e)))
+		C.gofips_build_rsa_export_params(params, &bufs[0], &lens[0], C.int(len(vals)))
 		return C.gofips_call_param_cb(cb, unsafe.Pointer(cbarg), params)
 	})
 }
 
 //export gofips_rsa_keymgmt_key_types
 func gofips_rsa_keymgmt_key_types(selection C.int) *C.OSSL_PARAM {
-	_ = selection
+	if selection&selPrivate != 0 {
+		return &C.gofips_rsa_keypair_types[0]
+	}
 	return &C.gofips_rsa_key_types[0]
 }
 
@@ -246,6 +378,11 @@ func gofips_rsa_keymgmt_get_params(keydata C.uint64_t, params *C.OSSL_PARAM) C.i
 		k := regGetRsaKey(uint64(keydata))
 		if k == nil || k.n == nil || params == nil {
 			return 0
+		}
+		// Readable one by one, as in export: Node writes a JWK this way. A
+		// public key leaves them unset, which libcrypto reports as an error.
+		setSecret := func(i int, p *C.OSSL_PARAM) bool {
+			return k.priv == nil || setBNParam(p, rsaSecrets(k.priv)[i])
 		}
 		bits := k.n.BitLen()
 		for i := 0; i < paramCount(params); i++ {
@@ -267,6 +404,18 @@ func gofips_rsa_keymgmt_get_params(keydata C.uint64_t, params *C.OSSL_PARAM) C.i
 				ok = setBNParam(p, k.n)
 			case C.OSSL_PKEY_PARAM_RSA_E:
 				ok = setBNParam(p, big.NewInt(int64(k.e)))
+			case C.OSSL_PKEY_PARAM_RSA_D:
+				ok = setSecret(0, p)
+			case C.OSSL_PKEY_PARAM_RSA_FACTOR1:
+				ok = setSecret(1, p)
+			case C.OSSL_PKEY_PARAM_RSA_FACTOR2:
+				ok = setSecret(2, p)
+			case C.OSSL_PKEY_PARAM_RSA_EXPONENT1:
+				ok = setSecret(3, p)
+			case C.OSSL_PKEY_PARAM_RSA_EXPONENT2:
+				ok = setSecret(4, p)
+			case C.OSSL_PKEY_PARAM_RSA_COEFFICIENT1:
+				ok = setSecret(5, p)
 			}
 			if !ok {
 				return 0
@@ -286,7 +435,12 @@ func gofips_rsa_keymgmt_gettable_params(provctx *C.void) *C.OSSL_PARAM {
 func gofips_rsa_keymgmt_match(a, b C.uint64_t, selection C.int) C.int {
 	return opGuard(func() C.int {
 		k1, k2 := regGetRsaKey(uint64(a)), regGetRsaKey(uint64(b))
-		if k1 == nil || k2 == nil || k1.n == nil || k2.n == nil || selection&selPrivate != 0 {
+		if k1 == nil || k2 == nil || k1.n == nil || k2.n == nil {
+			return 0
+		}
+		// Import checked each private key against its n and e, so equal
+		// public parts mean the same private key.
+		if selection&selPrivate != 0 && (k1.priv == nil || k2.priv == nil) {
 			return 0
 		}
 		if k1.n.Cmp(k2.n) != 0 || k1.e != k2.e {
@@ -301,8 +455,17 @@ func gofips_rsa_keymgmt_validate(keydata C.uint64_t, selection C.int, checkType 
 	return opGuard(func() C.int {
 		_ = checkType
 		k := regGetRsaKey(uint64(keydata))
-		if k == nil || k.n == nil || selection&selPrivate != 0 {
+		if k == nil || k.n == nil {
 			return 0
+		}
+		if selection&selPrivate != 0 {
+			if k.priv == nil {
+				return 0
+			}
+			// Pairwise check: the module verifies each signature it makes.
+			if _, err := rsa.SignPKCS1v15(nil, k.priv, cryptoc.SHA256, make([]byte, 32)); err != nil {
+				return 0
+			}
 		}
 		return 1
 	})
@@ -320,6 +483,10 @@ func gofips_rsa_keymgmt_dup(keydata C.uint64_t, selection C.int) C.uint64_t {
 		if k.n != nil {
 			d.n = new(big.Int).Set(k.n)
 		}
+		if k.priv != nil {
+			// Own storage: freeing either key zeroes only its own.
+			d.priv = dupRsaPrivate(k.priv)
+		}
 		return C.uint64_t(regPut(d))
 	})
 }
@@ -334,7 +501,7 @@ func gofips_rsa_keymgmt_query_operation_name(operationID C.int) *C.char {
 	return nil
 }
 
-// ---- signature verification ----
+// ---- signatures ----
 
 type rsaSigCtx struct {
 	mu   sync.Mutex
@@ -343,7 +510,8 @@ type rsaSigCtx struct {
 	mgf1 cryptoc.Hash // 0: same as md
 	pad  int
 	salt int
-	h    hash.Hash // streaming digest_verify state
+	sign bool      // initialized for signing
+	h    hash.Hash // streaming digest_sign/verify state
 }
 
 func regGetRsaSig(id uint64) *rsaSigCtx {
@@ -374,7 +542,7 @@ func gofips_rsa_sig_dupctx(sctx C.uint64_t) C.uint64_t {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		d := &rsaSigCtx{key: s.key, md: s.md, mgf1: s.mgf1, pad: s.pad, salt: s.salt}
+		d := &rsaSigCtx{key: s.key, md: s.md, mgf1: s.mgf1, pad: s.pad, salt: s.salt, sign: s.sign}
 		if s.h != nil {
 			if d.h = hashClone(s.h); d.h == nil {
 				return 0
@@ -384,9 +552,9 @@ func gofips_rsa_sig_dupctx(sctx C.uint64_t) C.uint64_t {
 	})
 }
 
-func rsaVerifyInit(sctx, provkey C.uint64_t, mdname *C.char, params *C.OSSL_PARAM) C.int {
+func rsaSigInit(sctx, provkey C.uint64_t, mdname *C.char, params *C.OSSL_PARAM, sign bool) C.int {
 	s, k := regGetRsaSig(uint64(sctx)), regGetRsaKey(uint64(provkey))
-	if s == nil || k == nil || k.n == nil {
+	if s == nil || k == nil || k.n == nil || (sign && k.priv == nil) {
 		return 0
 	}
 	var md cryptoc.Hash
@@ -397,7 +565,7 @@ func rsaVerifyInit(sctx, provkey C.uint64_t, mdname *C.char, params *C.OSSL_PARA
 	}
 	withLock(&s.mu, func() {
 		// Each init starts from the key type's defaults, as the default provider.
-		s.key, s.h, s.md, s.mgf1, s.salt = k, nil, 0, 0, saltAuto
+		s.key, s.h, s.md, s.mgf1, s.salt, s.sign = k, nil, 0, 0, saltAuto, sign
 		s.pad = padPKCS1
 		if k.pss {
 			s.pad = padPSS
@@ -414,7 +582,7 @@ func rsaVerifyInit(sctx, provkey C.uint64_t, mdname *C.char, params *C.OSSL_PARA
 
 //export gofips_rsa_sig_verify_init
 func gofips_rsa_sig_verify_init(sctx, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return rsaVerifyInit(sctx, provkey, nil, params) })
+	return opGuard(func() C.int { return rsaSigInit(sctx, provkey, nil, params, false) })
 }
 
 //export gofips_rsa_sig_digest_verify_init
@@ -423,11 +591,133 @@ func gofips_rsa_sig_digest_verify_init(sctx C.uint64_t, mdname *C.char, provkey 
 		if mdname == nil {
 			mdname = queryNameSHA256
 		}
-		return rsaVerifyInit(sctx, provkey, mdname, params)
+		return rsaSigInit(sctx, provkey, mdname, params, false)
 	})
 }
 
 var queryNameSHA256 = C.CString("SHA2-256")
+
+//export gofips_rsa_sig_sign_init
+func gofips_rsa_sig_sign_init(sctx, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
+	return opGuard(func() C.int { return rsaSigInit(sctx, provkey, nil, params, true) })
+}
+
+//export gofips_rsa_sig_digest_sign_init
+func gofips_rsa_sig_digest_sign_init(sctx C.uint64_t, mdname *C.char, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
+	return opGuard(func() C.int {
+		if mdname == nil {
+			mdname = queryNameSHA256
+		}
+		return rsaSigInit(sctx, provkey, mdname, params, true)
+	})
+}
+
+// pssOptions maps the ctx's PSS settings to Go's, or returns nil if they are
+// refused. "auto" (the default) is a salt of the digest length.
+func pssOptions(md, mgf1 cryptoc.Hash, salt int) *rsa.PSSOptions {
+	if mgf1 != 0 && mgf1 != md {
+		return nil // Go's PSS uses the message hash for MGF1
+	}
+	switch {
+	case salt == saltDigest, salt == saltAuto:
+		return &rsa.PSSOptions{Hash: md, SaltLength: rsa.PSSSaltLengthEqualsHash}
+	case salt > 0 && salt <= md.Size():
+		return &rsa.PSSOptions{Hash: md, SaltLength: salt}
+	}
+	// "max", a salt longer than the hash, or 0 (Go reads 0 as auto).
+	return nil
+}
+
+// rsaSignDigest serves every RSA sign path. digest is nil if the caller's
+// input does not fit the digest set on the ctx.
+func rsaSignDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen *C.size_t, sigsize C.size_t) C.int {
+	s.mu.Lock()
+	k, md, mgf1, pad, salt, sign := s.key, s.md, s.mgf1, s.pad, s.salt, s.sign
+	s.mu.Unlock()
+	if !sign || k == nil || k.priv == nil || md == 0 || len(digest) != md.Size() || siglen == nil {
+		return 0
+	}
+	var opts *rsa.PSSOptions
+	switch pad {
+	case padPKCS1:
+		if k.pss {
+			return 0
+		}
+	case padPSS:
+		// CAVP tested signing with a salt of the hash length only.
+		if opts = pssOptions(md, mgf1, salt); opts == nil || (salt > 0 && salt != md.Size()) {
+			return 0
+		}
+	default:
+		return 0
+	}
+	size := k.priv.Size()
+	if sig == nil {
+		*siglen = C.size_t(size)
+		return 1
+	}
+	if sigsize < C.size_t(size) {
+		return 0
+	}
+	var out []byte
+	var err error
+	if opts != nil {
+		out, err = rsa.SignPSS(cryptorand.Reader, k.priv, md, digest, opts)
+	} else {
+		out, err = rsa.SignPKCS1v15(nil, k.priv, md, digest)
+	}
+	if err != nil || len(out) != size {
+		return 0
+	}
+	copy(unsafe.Slice((*byte)(unsafe.Pointer(sig)), size), out)
+	*siglen = C.size_t(size)
+	recordOp("rsa")
+	return 1
+}
+
+//export gofips_rsa_sig_sign
+func gofips_rsa_sig_sign(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t, tbs *C.uchar, tbslen C.size_t) C.int {
+	return opGuard(func() C.int {
+		s := regGetRsaSig(uint64(sctx))
+		if s == nil {
+			return 0
+		}
+		s.mu.Lock()
+		md := s.md
+		s.mu.Unlock()
+		return rsaSignDigest(s, preHashed(md, tbs, tbslen), sig, siglen, sigsize)
+	})
+}
+
+//export gofips_rsa_sig_digest_sign
+func gofips_rsa_sig_digest_sign(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t, tbs *C.uchar, tbslen C.size_t) C.int {
+	return opGuard(func() C.int {
+		s := regGetRsaSig(uint64(sctx))
+		if s == nil || (tbs == nil && tbslen > 0) {
+			return 0
+		}
+		s.mu.Lock()
+		md := s.md
+		s.mu.Unlock()
+		return rsaSignDigest(s, hashFor(md, tbs, int(tbslen)), sig, siglen, sigsize)
+	})
+}
+
+//export gofips_rsa_sig_digest_sign_update
+func gofips_rsa_sig_digest_sign_update(sctx C.uint64_t, data *C.uchar, datalen C.size_t) C.int {
+	return opGuard(func() C.int { return rsaDigestUpdate(sctx, data, datalen) })
+}
+
+//export gofips_rsa_sig_digest_sign_final
+func gofips_rsa_sig_digest_sign_final(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t) C.int {
+	return opGuard(func() C.int {
+		s := regGetRsaSig(uint64(sctx))
+		if s == nil {
+			return 0
+		}
+		return rsaSignDigest(s, rsaDigestSum(s), sig, siglen, sigsize)
+	})
+}
 
 // rsaVerifyDigest is the verdict for every RSA verify path.
 func rsaVerifyDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen C.size_t) C.int {
@@ -437,9 +727,7 @@ func rsaVerifyDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen C.size_t)
 	if k == nil || md == 0 || sig == nil || len(digest) != md.Size() {
 		return 0
 	}
-	// The module marks these keys non-approved (rsa.checkPublicKey):
-	// FIPS 186-5 sections 5.1 and 5.5(e).
-	if bits := k.n.BitLen(); bits < 2048 || bits%2 == 1 || k.e <= 1<<16 {
+	if !k.approved() {
 		return 0
 	}
 	sigb := unsafe.Slice((*byte)(unsafe.Pointer(sig)), int(siglen))
@@ -451,16 +739,8 @@ func rsaVerifyDigest(s *rsaSigCtx, digest []byte, sig *C.uchar, siglen C.size_t)
 		}
 		err = rsa.VerifyPKCS1v15(k.pub(), md, digest, sigb)
 	case padPSS:
-		if mgf1 != 0 && mgf1 != md {
-			return 0 // Go's PSS uses the message hash for MGF1
-		}
-		opts := &rsa.PSSOptions{Hash: md, SaltLength: rsa.PSSSaltLengthEqualsHash}
-		switch {
-		case salt == saltDigest, salt == saltAuto:
-		case salt > 0 && salt <= md.Size():
-			opts.SaltLength = salt
-		default:
-			// "max", a salt longer than the hash, or 0 (Go reads 0 as auto).
+		opts := pssOptions(md, mgf1, salt)
+		if opts == nil {
 			return 0
 		}
 		err = rsa.VerifyPSS(k.pub(), md, digest, sigb, opts)
@@ -508,21 +788,33 @@ func gofips_rsa_sig_digest_verify(sctx C.uint64_t, sig *C.uchar, siglen C.size_t
 
 //export gofips_rsa_sig_digest_verify_update
 func gofips_rsa_sig_digest_verify_update(sctx C.uint64_t, data *C.uchar, datalen C.size_t) C.int {
-	return opGuard(func() C.int {
-		s := regGetRsaSig(uint64(sctx))
-		if s == nil || (data == nil && datalen > 0) {
-			return 0
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.h == nil {
-			return 0
-		}
-		if datalen > 0 {
-			s.h.Write(unsafe.Slice((*byte)(unsafe.Pointer(data)), int(datalen)))
-		}
-		return 1
-	})
+	return opGuard(func() C.int { return rsaDigestUpdate(sctx, data, datalen) })
+}
+
+func rsaDigestUpdate(sctx C.uint64_t, data *C.uchar, datalen C.size_t) C.int {
+	s := regGetRsaSig(uint64(sctx))
+	if s == nil || (data == nil && datalen > 0) {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.h == nil {
+		return 0
+	}
+	if datalen > 0 {
+		s.h.Write(unsafe.Slice((*byte)(unsafe.Pointer(data)), int(datalen)))
+	}
+	return 1
+}
+
+// rsaDigestSum returns the digest so far, or nil without a streaming state.
+func rsaDigestSum(s *rsaSigCtx) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.h == nil {
+		return nil
+	}
+	return s.h.Sum(nil)
 }
 
 //export gofips_rsa_sig_digest_verify_final
@@ -532,13 +824,7 @@ func gofips_rsa_sig_digest_verify_final(sctx C.uint64_t, sig *C.uchar, siglen C.
 		if s == nil {
 			return 0
 		}
-		s.mu.Lock()
-		h := s.h
-		s.mu.Unlock()
-		if h == nil {
-			return 0
-		}
-		return rsaVerifyDigest(s, h.Sum(nil), sig, siglen)
+		return rsaVerifyDigest(s, rsaDigestSum(s), sig, siglen)
 	})
 }
 

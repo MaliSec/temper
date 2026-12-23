@@ -67,6 +67,23 @@ assert.ok(crypto.verify("sha256", msg, { key: rsaPub, padding: crypto.constants.
   "RSA-PSS verify");
 assert.ok(!crypto.verify("sha256", Buffer.from("temper-fipz"), rsaPub, pkcs1), "RSA verify of a changed message");
 
+// RSA signing, with the key from PEM, PKCS#8 DER and JWK. PSS without a
+// saltLength uses a salt of the hash length.
+const PSS = crypto.constants.RSA_PKCS1_PSS_PADDING;
+const rsaKey = crypto.createPrivateKey(fs.readFileSync("/tls/rsa-key.pem"));
+const rsaKeyPub = crypto.createPublicKey(fs.readFileSync("/tls/rsa-cert.pem"));
+for (const key of [rsaKey,
+  crypto.createPrivateKey({ key: rsaKey.export({ format: "der", type: "pkcs8" }), format: "der", type: "pkcs8" }),
+  crypto.createPrivateKey({ key: rsaKey.export({ format: "jwk" }), format: "jwk" })]) {
+  assert.ok(crypto.verify("sha256", msg, { key: rsaKeyPub, padding: PSS, saltLength: 32 },
+    crypto.sign("sha256", msg, { key, padding: PSS })), "RSA-PSS signature with the default salt");
+  for (const md of ["sha256", "sha384", "sha512"]) {
+    assert.ok(crypto.verify(md, msg, rsaKeyPub, crypto.sign(md, msg, key)), `RSA PKCS#1 v1.5 ${md} signature`);
+    const opts = { padding: PSS, saltLength: crypto.constants.RSA_PSS_SALTLEN_DIGEST };
+    assert.ok(crypto.verify(md, msg, { key: rsaKeyPub, ...opts }, crypto.sign(md, msg, { key, ...opts })), `RSA-PSS ${md} signature`);
+  }
+}
+
 // A refusal is a plain Error from OpenSSL, or (Node 26) a TypeError saying
 // the type is not supported, which Node decides by asking OpenSSL. Other
 // TypeErrors and RangeErrors are usage mistakes and would make a refusal
@@ -92,9 +109,9 @@ refused("pbkdf2 with a 104-bit derived key", () => crypto.pbkdf2Sync("password",
 refused("RSA key generation", () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }));
 refused("RSA encryption", () => crypto.publicEncrypt(rsaPub, Buffer.from("x")));
 refused("RSA decryption", () => crypto.privateDecrypt(fs.readFileSync("/tls/rsa-key.pem"), fs.readFileSync("/tls/rsa-oaep.bin")));
-refused("RSA signing", () => crypto.sign("sha256", Buffer.from("x"), fs.readFileSync("/tls/rsa-key.pem")));
-refused("a TLS context with an RSA private key",
-  () => tls.createSecureContext({ key: fs.readFileSync("/tls/rsa-key.pem"), cert: fs.readFileSync("/tls/rsa-cert.pem") }));
+refused("RSA signing with SHA-1", () => crypto.sign("sha1", msg, rsaKey));
+refused("RSA-PSS signing with a 33-byte salt", () => crypto.sign("sha256", msg, { key: rsaKey, padding: PSS, saltLength: 33 }));
+refused("privateEncrypt", () => crypto.privateEncrypt(rsaKey, Buffer.from("x")));
 refused("P-521", () => crypto.generateKeyPairSync("ec", { namedCurve: "P-521" }));
 refused("finite-field DH key pairs", () => crypto.generateKeyPairSync("dh", { group: "modp14" }));
 refused("Ed25519", () => crypto.generateKeyPairSync("ed25519"));
@@ -198,6 +215,15 @@ async function localTls() {
   // Wolfi's OpenSSL build has no TLS 1.1 (as in the plain node image).
   await assert.rejects(connect({ ...base, minVersion: "TLSv1.1", maxVersion: "TLSv1.1" }), undefined, "TLS 1.1 must be unavailable");
   server.close();
+  // An RSA certificate, in TLS 1.3 and TLS 1.2.
+  const rsaCert = fs.readFileSync("/tls/rsa-cert.pem");
+  const rsaServer = tls.createServer({ key: fs.readFileSync("/tls/rsa-key.pem"), cert: rsaCert }, (c) => c.end("hello"));
+  await new Promise((r) => rsaServer.listen(0, "127.0.0.1", r));
+  for (const v of ["TLSv1.3", "TLSv1.2"]) {
+    const r = await connect({ ...base, port: rsaServer.address().port, ca: rsaCert, maxVersion: v });
+    assert.ok(r.s.authorized && r.s.getProtocol() === v && r.d === "hello", `${v} server with an RSA certificate`);
+  }
+  rsaServer.close();
   // Both ends offer a TLS 1.2 CBC suite (overriding --tls-cipher-list), so
   // the refusal comes from the provider, not from a missing shared suite.
   const cbc = "ECDHE-ECDSA-AES128-SHA256";
@@ -252,5 +278,5 @@ async function publicTls() {
   await localTls();
   await webcrypto();
   const pub = await publicTls();
-  console.log(`smoke ok: node-fips ${process.version} (gofips serves crypto, RSA verify, P-384, local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused), ${pub}; md5, RSA private keys, X25519, short-salt pbkdf2 refused; no TLS 1.1 in the base; guard refuses DH, primes, ECDH.setPrivateKey, EC private JWKs; no legacy)`);
+  console.log(`smoke ok: node-fips ${process.version} (gofips serves crypto, RSA sign and verify, P-384, local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused), RSA server certificate, ${pub}; md5, RSA decryption and key generation, X25519, short-salt pbkdf2 refused; no TLS 1.1 in the base; guard refuses DH, primes, ECDH.setPrivateKey, EC private JWKs; no legacy)`);
 })().catch((e) => { console.error(e); process.exit(1); });
