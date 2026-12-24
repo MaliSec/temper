@@ -107,7 +107,11 @@ GODEBUG=fips140=on ./approved_coverage <dir-with-gofips.so> \
 # CMAC, KBKDF, cSHAKE and KDF hashes (E-50)
 cc providers/gofips/testdata/cmac_kdf.c -o cmac_kdf \
   $(pkg-config --cflags --libs openssl)
-GODEBUG=fips140=on ./cmac_kdf <dir-with-gofips.so>
+for mode in on only; do
+  GODEBUG=fips140=$mode ./cmac_kdf <dir-with-gofips.so>
+  (cd providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode \
+    go test -ldflags=-checklinkname=0 -count=1 -run '^TestCMACKDF' -v .)
+done
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \

@@ -22,8 +22,10 @@ CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=
 res "GOFIPS140 marker" "$(go version -m /tmp/m/gofips.so | awk '$2 ~ /^GOFIPS140=/ {print $2}')"
 for mode in on only; do
   out=$(CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
-    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM|TestRSA|TestAES|TestCMACKDF' -v . 2>&1)
-  res "go test fips140=$mode" "$(echo "$out" | grep -c '^--- PASS') pass, $(echo "$out" | grep -c '^--- FAIL') fail"
+    -run 'TestModuleRefusesRepeatedCounter|TestSealRefusals|TestOpen|TestMatchesGeneralGCM|TestRSA|TestAES|TestCMACKDF' -v . 2>&1); rc=$?
+  n="$(echo "$out" | grep -c '^--- PASS') pass, $(echo "$out" | grep -c '^--- FAIL') fail"
+  [ "$rc" = 0 ] || n="$n, go test exited $rc"
+  res "go test fips140=$mode" "$n"
 done
 T=/work/providers/gofips/testdata
 build() { cc -o "/tmp/$1" "$T/$1.c" $OSSL -lpthread 2>/tmp/cc.err || { echo "compile FAILED: $1"; cat /tmp/cc.err; }; }

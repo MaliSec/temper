@@ -127,6 +127,8 @@ func (c *cmacCtx) configure(params *C.OSSL_PARAM, key []byte, init bool) bool {
 			return false
 		}
 		mac = m
+	} else if keyLen != c.keyLen {
+		mac = nil // another cipher needs its own key
 	}
 	if init && mac == nil {
 		return false

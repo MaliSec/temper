@@ -184,6 +184,13 @@ static void case_cmac(void) {
     CHECK(EVP_MAC_init(g, NULL, 0, NULL) != 1, "cmac: a cipher without a key is refused");
     CHECK(EVP_MAC_init(g, KEY, 32, NULL) == 1 && EVP_MAC_init(d, KEY, 32, NULL) == 1 && cmac_sizes(g, 16) && cmac_sizes(d, 16)
           && EVP_MAC_CTX_get_params(g, q) == 1 && bs == 16, "cmac: size and block size 16 once keyed");
+    OSSL_PARAM p128[2] = {UTF8("cipher", "AES-128-CBC"), END};
+    unsigned char r128[16];
+    CHECK(EVP_MAC_CTX_set_params(g, p128) == 1 && EVP_MAC_update(g, MSG, 1) != 1 && EVP_MAC_final(g, o, &n, 16) != 1
+          && EVP_MAC_init(g, NULL, 0, NULL) != 1 && EVP_MAC_init(g, KEY, 16, NULL) == 1 && EVP_MAC_update(g, MSG, 33) == 1
+          && EVP_MAC_final(g, o, &n, 16) == 1 && cmac(D, "AES-128-CBC", KEY, 16, MSG, 33, 0, r128) == 16 && memcmp(o, r128, 16) == 0
+          && EVP_MAC_CTX_set_params(g, pc) == 1,
+          "cmac: after a cipher change, nothing is computed until a key for the new cipher is set");
     CHECK(EVP_MAC_CTX_set_params(g, NULL) == 1 && EVP_MAC_init(g, KEY, 32, NULL) == 1 && EVP_MAC_update(g, MSG, 33) == 1
           && EVP_MAC_final(g, o, &n, 15) != 1 && EVP_MAC_final(g, o, &n, 16) == 1 && memcmp(o, ref, 16) == 0,
           "cmac: cipher from set_params; NULL params; a short buffer is refused and can be retried");

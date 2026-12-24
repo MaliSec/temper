@@ -27,7 +27,7 @@ the provider disagree (E-47).
 | Provider algorithm | Go implementation | CMVP #5247 service or algorithm | Evidence |
 |---|---|---|---|
 | SHA2-256 | crypto/sha256 | Message Digest; SHA2-256 (A6650, A8668) | E-01, E-03 |
-| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). Signatures, TLS1-PRF and TLS13-KDF refuse them. | E-47 |
+| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). RSA and ECDSA signatures, TLS1-PRF and TLS13-KDF refuse them. | E-47 |
 | SHA2-384 | crypto/sha512 (384) | Message Digest; SHA2-384 | E-03 |
 | SHA2-512 | crypto/sha512 | Message Digest; SHA2-512 | E-03 |
 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 | crypto/sha3 | Message Digest; SHA3, FIPS 202 (A6650, A8668) | E-39 |

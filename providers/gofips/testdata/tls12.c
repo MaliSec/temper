@@ -258,6 +258,24 @@ static void case_nonce(void) {
     EVP_CIPHER_CTX *e = tls12_ctx(ci, key, 0);
     CHECK(EVP_DecryptInit_ex(e, NULL, NULL, NULL, iv12) != 1, "gcm: a keyless re-init cannot switch an encrypt ctx to decrypt");
     EVP_CIPHER_CTX_free(r); EVP_CIPHER_CTX_free(p0); EVP_CIPHER_CTX_free(p1); EVP_CIPHER_CTX_free(e);
+
+    /* a refused call sets nothing: the key is still free for either mode */
+    size_t mac_size = 20;
+    OSSL_PARAM part[] = { OSSL_PARAM_construct_octet_string(OSSL_CIPHER_PARAM_AEAD_TLS1_IV_FIXED, (void *)iv4, 4),
+                          OSSL_PARAM_construct_size_t(OSSL_CIPHER_PARAM_TLS_MAC_SIZE, &mac_size), OSSL_PARAM_construct_end() };
+    for (int init = 0; init < 2; init++) {
+        EVP_CIPHER_CTX *q[2];
+        for (int i = 0; i < 2; i++) {
+            q[i] = init ? EVP_CIPHER_CTX_new() : tls12_ctx(ci, key, 0);
+            CHECK((init ? EVP_EncryptInit_ex2(q[i], ci, key, NULL, part) : EVP_CIPHER_CTX_set_params(q[i], part)) != 1,
+                  "tls12 gcm: a fixed IV with a MAC size is refused (%s)", init ? "init" : "set_params");
+        }
+        CHECK(EVP_EncryptInit_ex(q[0], NULL, NULL, NULL, iv12) == 1 && EVP_EncryptUpdate(q[0], out, &l, (const unsigned char *)"x", 1) == 1
+              && EVP_EncryptFinal_ex(q[0], out + l, &l) == 1, "tls12 gcm: then the key still seals a TLS 1.3 record");
+        CHECK(EVP_CIPHER_CTX_ctrl(q[1], EVP_CTRL_GCM_SET_IV_FIXED, 4, (void *)iv4) > 0 && tls12_seal(q[1], n1),
+              "tls12 gcm: or takes a fixed IV and seals a TLS 1.2 record");
+        EVP_CIPHER_CTX_free(q[0]); EVP_CIPHER_CTX_free(q[1]);
+    }
     EVP_CIPHER_free(ci);
 }
 

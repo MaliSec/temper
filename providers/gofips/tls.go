@@ -2136,13 +2136,15 @@ func gofips_cipher_set_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 	return opGuard(func() C.int { return cipher_set_ctx_paramsOp(cctx, params) })
 }
 
+// cipher_set_ctx_paramsOp applies every parameter or, when it refuses one,
+// none of them.
 func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 	dbg("cipher_set_ctx_params cctx=%d", int64(cctx))
 	ctx := regGetGcm(uint64(cctx))
 	if ctx == nil || params == nil {
 		return 0
 	}
-	ok := 1
+	var tag, fixed, aad *C.OSSL_PARAM
 	for i := 0; i < paramCount(params); i++ {
 		p := paramAt(params, i)
 		if p.key == nil {
@@ -2150,61 +2152,14 @@ func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 		}
 		switch C.GoString(p.key) {
 		case C.OSSL_CIPHER_PARAM_AEAD_TAG:
-			// For a decrypt, 96 to 128 bits (SP 5247 Table 6). Once data
-			// was opened under a tag, it cannot be replaced.
-			tag := append([]byte(nil), getOctetParam(p)...)
-			set := false
-			withLock(&ctx.mu, func() {
-				if !ctx.enc && !ctx.sealed && len(tag) >= gcmMinTag && len(tag) <= gcmTagSize {
-					ctx.tagIn, ctx.tagLen, set = tag, len(tag), true
-				}
-			})
-			if !set {
-				return 0
-			}
+			tag = p
 		case C.OSSL_CIPHER_PARAM_AEAD_TLS1_IV_FIXED:
-			// TLS 1.2 GCM: the 4-byte implicit nonce part (RFC 5288).
-			// Once per key: a second fixed IV, or a key that already
-			// protected TLS 1.3 records, would restart a nonce sequence.
-			fixed := append([]byte(nil), getOctetParam(p)...)
-			set := false
-			withLock(&ctx.mu, func() {
-				if ctx.algKeyLen == 24 || len(fixed) != 4 || len(ctx.key12) == 0 || ctx.tls12 != nil ||
-					(ctx.aead != nil && !ctx.aead.retire()) {
-					return
-				}
-				t, err := newTLS12GCM(ctx.key12, fixed)
-				if err != nil {
-					return
-				}
-				ctx.tls12, ctx.tlsAAD, set = t, nil, true
-			})
-			if !set {
+			if fixed != nil {
 				return 0
 			}
+			fixed = p
 		case C.OSSL_CIPHER_PARAM_AEAD_TLS1_AAD:
-			// TLS 1.2 record header. Its length counts the explicit
-			// nonce, and for a decrypt the tag too; the AAD carries the
-			// data length (as the default provider's gcm_tls_init).
-			aad := append([]byte(nil), getOctetParam(p)...)
-			set := false
-			withLock(&ctx.mu, func() {
-				if ctx.tls12 == nil || len(aad) != tls12AADLen {
-					return
-				}
-				l, over := int(binary.BigEndian.Uint16(aad[11:])), tls12ExplicitNonce
-				if !ctx.enc {
-					over += tls12Tag
-				}
-				if l < over {
-					return
-				}
-				binary.BigEndian.PutUint16(aad[11:], uint16(l-over))
-				ctx.tlsAAD, set = aad, true
-			})
-			if !set {
-				return 0
-			}
+			aad = p
 		case C.OSSL_CIPHER_PARAM_TLS_VERSION:
 			// libssl sets this on every record cipher; GCM needs nothing
 			// from it.
@@ -2217,15 +2172,62 @@ func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 			// tls13_set_crypto_state calls EVP_CTRL_AEAD_SET_IVLEN after
 			// the keyless init; accept it when it matches our fixed 12.
 			var want uint64
-			if !getUintParam(p, &want) {
+			if !getUintParam(p, &want) || want != 12 {
 				return 0
-			}
-			if want != 12 {
-				ok = 0
 			}
 		}
 	}
-	return C.int(ok)
+
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
+	var tagIn, hdr []byte
+	if tag != nil {
+		// For a decrypt, 96 to 128 bits (SP 5247 Table 6). Once data was
+		// opened under a tag, it cannot be replaced.
+		tagIn = append([]byte(nil), getOctetParam(tag)...)
+		if ctx.enc || ctx.sealed || len(tagIn) < gcmMinTag || len(tagIn) > gcmTagSize {
+			return 0
+		}
+	}
+	if aad != nil {
+		// TLS 1.2 record header. Its length counts the explicit nonce, and
+		// for a decrypt the tag too; the AAD carries the data length (as
+		// the default provider's gcm_tls_init).
+		hdr = append([]byte(nil), getOctetParam(aad)...)
+		if (ctx.tls12 == nil && fixed == nil) || len(hdr) != tls12AADLen {
+			return 0
+		}
+		l, over := int(binary.BigEndian.Uint16(hdr[11:])), tls12ExplicitNonce
+		if !ctx.enc {
+			over += tls12Tag
+		}
+		if l < over {
+			return 0
+		}
+		binary.BigEndian.PutUint16(hdr[11:], uint16(l-over))
+	}
+	if fixed != nil {
+		// TLS 1.2 GCM: the 4-byte implicit nonce part (RFC 5288). Once per
+		// key: a second fixed IV, or a key that already protected TLS 1.3
+		// records, would restart a nonce sequence. Retiring the key for
+		// TLS 1.3 cannot be undone, so it is the last check.
+		iv := append([]byte(nil), getOctetParam(fixed)...)
+		if ctx.algKeyLen == 24 || len(iv) != 4 || len(ctx.key12) == 0 || ctx.tls12 != nil {
+			return 0
+		}
+		t, err := newTLS12GCM(ctx.key12, iv)
+		if err != nil || (ctx.aead != nil && !ctx.aead.retire()) {
+			return 0
+		}
+		ctx.tls12, ctx.tlsAAD = t, nil
+	}
+	if tag != nil {
+		ctx.tagIn, ctx.tagLen = tagIn, len(tagIn)
+	}
+	if aad != nil {
+		ctx.tlsAAD = hdr
+	}
+	return 1
 }
 
 //export gofips_cipher_gettable_params
