@@ -10,7 +10,7 @@ package main
 // #include <openssl/core_names.h>
 // #include <openssl/params.h>
 //
-// extern const OSSL_PARAM gofips_rsa_gen_settable_tbl[4];
+// extern const OSSL_PARAM gofips_rsa_gen_settable_tbl[5];
 import "C"
 
 import (

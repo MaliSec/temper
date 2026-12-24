@@ -386,8 +386,8 @@ static void case_shared_buffers(void) {
             EVP_CIPHER_CTX_free(x);
             /* the output of a piece never runs past its input, so writing in place is allowed */
             memcpy(work, MSG, len);
-            same = same && through(g, 1, len, 4096, 0, 0) == (int)cl;
-            if (same && k >= 2) same = memcmp(work, ct, cl) == 0;
+            same = same && through(g, 1, len, max, 0, 0) == (int)cl;
+            same = same && memcmp(work, ct, cl) == 0;
             memcpy(work, ct, cl);
             same = same && through(g, 0, cl, max, 0, 0) == (int)len && memcmp(work, MSG, len) == 0;
             memcpy(work + 8, ct, cl);

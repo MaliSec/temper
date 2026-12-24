@@ -9,6 +9,7 @@ const OSSL_PARAM gofips_rsa_gen_settable_tbl[] = {
     {OSSL_PKEY_PARAM_RSA_BITS, OSSL_PARAM_UNSIGNED_INTEGER, NULL, sizeof(size_t), 0},
     {OSSL_PKEY_PARAM_RSA_PRIMES, OSSL_PARAM_UNSIGNED_INTEGER, NULL, sizeof(size_t), 0},
     {OSSL_PKEY_PARAM_RSA_E, OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
+    {"pubexp", OSSL_PARAM_UNSIGNED_INTEGER, NULL, 0, 0},
     {NULL, 0, NULL, 0, 0},
 };
 

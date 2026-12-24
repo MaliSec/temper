@@ -97,13 +97,14 @@ step "Build provider variants (soname-agnostic: no libcrypto DT_NEEDED)"
   POISON_SRC="$(mktemp -d /tmp/gofips-poison-XXXXXX)"
   cp "$PROV"/*.go "$PROV"/*.c "$PROV"/*.h "$PROV/go.mod" "$POISON_SRC/"
   rm -f "$POISON_SRC"/*_test.go
-  python3 - "$POISON_SRC/provider.go" <<'PYEOF'
+  python3 - "$POISON_SRC/sha2.go" <<'PYEOF'
 import sys
 p = sys.argv[1]
 s = open(p).read()
-s = s.replace(
-    "copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), 32), sum)",
-    "sum[0] ^= 0xFF // POISON experiment only\n\tcopy(unsafe.Slice((*byte)(unsafe.Pointer(out)), 32), sum)")
+line = "s := sha256.Sum256(msg)"
+if s.count(line) != 1:
+    sys.exit("FAIL: the poison experiment does not match sha2.go")
+s = s.replace(line, line + "\n\t\ts[0] ^= 0xFF // POISON experiment only")
 open(p, "w").write(s)
 PYEOF
   (cd "$POISON_SRC" && \
