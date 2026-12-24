@@ -2,12 +2,12 @@
  * checked against NIST vectors and the default provider.
  *
  *   kat      NIST CAVP PKCS#1 v1.5 SigGen vectors (rsa_siggen_kat.h).
- *   cross    2048/3072/4096 bits, SHA-256/384/512: gofips PKCS#1 v1.5
+ *   cross    2048/3072/4096 bits, SHA-224/256/384/512: gofips PKCS#1 v1.5
  *            signatures equal the default provider's; PSS signatures from
  *            either verify in the other.
  *   keys     PEM PKCS#1 and PKCS#8 import, export, check, dup, match.
  *   refused  keys and parameters outside the module's approved conditions
- *            or CAVP's tested sizes, inconsistent keys, and every other RSA private-key operation.
+ *            or CAVP's tested sizes, inconsistent keys, key encapsulation.
  *   x509     certificates, requests and CRLs signed in gofips with RSA and EC
  *            keys verify in the default provider.
  *   tls      TLS 1.3 and 1.2 with RSA and RSA-PSS certificates in gofips, as
@@ -44,7 +44,7 @@ static int fails, checks;
 #define SDIG RSA_PSS_SALTLEN_DIGEST
 
 static const unsigned char MSG[] = "handshake transcript, signed in the Go module";
-static const char *MDS[] = {"SHA2-256", "SHA2-384", "SHA2-512"};
+static const char *MDS[] = {"SHA2-256", "SHA2-384", "SHA2-512", "SHA224"};
 
 static long gofips_rsa_ops(void) {
     char *json = NULL;
@@ -123,11 +123,11 @@ static int verify(OSSL_LIB_CTX *L, EVP_PKEY *k, const char *md, int pad, int sal
     return ok;
 }
 
-/* EVP_PKEY_sign over a digest; md NULL leaves it unset */
+/* EVP_PKEY_sign over a digest; md, of which only the name is used, NULL leaves it unset */
 static size_t sign_hash(EVP_PKEY *k, const char *md, int pad, const char *mgf1, const unsigned char *h, size_t hl,
                         unsigned char *sig) {
     EVP_PKEY_CTX *c = EVP_PKEY_CTX_new_from_pkey(G, k, NULL);
-    EVP_MD *m = md ? EVP_MD_fetch(G, md, NULL) : NULL;
+    EVP_MD *m = md ? EVP_MD_fetch(D, md, NULL) : NULL;
     size_t n = 1024;
     int ok = c && EVP_PKEY_sign_init(c) == 1 && EVP_PKEY_CTX_set_rsa_padding(c, pad) == 1
              && (!md || EVP_PKEY_CTX_set_signature_md(c, m) == 1)
@@ -194,7 +194,7 @@ static void case_cross(void) {
     for (int s = 0; s < 3; s++) {
         EVP_PKEY *d = gen("RSA", sizes[s], 0, 0, NULL), *g = priv_in(G, d), *gpub = pub_in(G, d);
         CHECK(g && EVP_PKEY_get0_provider(g) == GP, "cross %d: the private key is held by gofips", sizes[s]);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             const char *md = MDS[i];
             size_t na = sign(G, g, md, PK1, 99, ONESHOT, a), nb = sign(D, d, md, PK1, 99, ONESHOT, b);
             CHECK(na && na == nb && memcmp(a, b, na) == 0, "cross %d %s PKCS#1 v1.5: equals the default provider's signature",
@@ -203,7 +203,7 @@ static void case_cross(void) {
             CHECK(na == nb && memcmp(a, b, nb) == 0 && verify(D, d, md, PK1, 99, a, na) && verify(G, gpub, md, PK1, 99, b, nb),
                   "cross %d %s PKCS#1 v1.5: streaming, and each verifies the other's", sizes[s], md);
             EVP_Q_digest(D, md, NULL, MSG, sizeof MSG, h, NULL);
-            hl = (unsigned)EVP_MD_get_size(i == 0 ? EVP_sha256() : i == 1 ? EVP_sha384() : EVP_sha512());
+            hl = (unsigned)EVP_MD_get_size(i == 0 ? EVP_sha256() : i == 1 ? EVP_sha384() : i == 2 ? EVP_sha512() : EVP_sha224());
             na = sign_hash(g, md, PK1, NULL, h, hl, a);
             CHECK(na == nb && memcmp(a, b, nb) == 0, "cross %d %s PKCS#1 v1.5: EVP_PKEY_sign over the digest", sizes[s], md);
             na = sign(G, g, md, PSS, 99, ONESHOT, a);
@@ -238,7 +238,7 @@ static void case_cross(void) {
           "cross: an RSA-PSS key imports and signs with PSS");
     CHECK(g && !sign(G, g, "SHA2-256", PK1, 99, ONESHOT, a), "cross: an RSA-PSS key refuses PKCS#1 v1.5 signing");
     EVP_PKEY_free(d); EVP_PKEY_free(g);
-    CHECK(gofips_rsa_ops() - ops0 >= 60, "cross: the operations ran in the Go module (%ld counted)", gofips_rsa_ops() - ops0);
+    CHECK(gofips_rsa_ops() - ops0 >= 80, "cross: the operations ran in the Go module (%ld counted)", gofips_rsa_ops() - ops0);
 }
 
 static void case_keys(void) {
@@ -351,8 +351,8 @@ static void case_refused(void) {
     CHECK(sign(G, g, "SHA2-256", PK1, 99, ONESHOT, a) && sign(G, g, "SHA2-256", PSS, 32, ONESHOT, a),
           "refused: control, the key signs with PKCS#1 v1.5 and with a 32-byte PSS salt");
     CHECK(!sign(G, g, "SHA1", PK1, 99, ONESHOT, a) && !sign(G, g, "SHA1", PSS, SDIG, ONESHOT, a), "refused: SHA-1");
-    CHECK(!sign(G, g, "SHA2-224", PK1, 99, ONESHOT, a) && !sign(G, g, "MD5", PK1, 99, ONESHOT, a)
-          && !sign(G, g, "SHA3-256", PK1, 99, ONESHOT, a), "refused: SHA-224, MD5, SHA3-256");
+    CHECK(!sign(G, g, "MD5", PK1, 99, ONESHOT, a) && !sign(G, g, "SHA3-256", PK1, 99, ONESHOT, a)
+          && !sign(G, g, "SHA2-512/256", PK1, 99, ONESHOT, a), "refused: MD5, SHA3-256, SHA-512/256");
     CHECK(!sign(G, g, "SHA2-256", PSS, 33, ONESHOT, a) && !sign(G, g, "SHA2-256", PSS, 33, STREAM, a)
           && !sign(G, g, "SHA2-512", PSS, 65, ONESHOT, a), "refused: a PSS salt longer than the hash");
     CHECK(!sign(G, g, "SHA2-256", PSS, 20, ONESHOT, a) && !sign(G, g, "SHA2-256", PSS, 31, STREAM, a)
@@ -380,14 +380,9 @@ static void case_refused(void) {
     CHECK(!sign(G, gpub, "SHA2-256", PK1, 99, ONESHOT, a), "refused: signing with a public key");
 
     EVP_PKEY_CTX *c = EVP_PKEY_CTX_new_from_pkey(G, g, NULL);
-    CHECK(c && EVP_PKEY_decrypt_init(c) != 1, "refused: decryption with a private key gofips holds");
-    CHECK(c && EVP_PKEY_encrypt_init(c) != 1, "refused: encryption");
     CHECK(c && EVP_PKEY_encapsulate_init(c, NULL) != 1 && EVP_PKEY_decapsulate_init(c, NULL) != 1, "refused: RSA key encapsulation");
     CHECK(c && EVP_PKEY_verify_recover_init(c) != 1, "refused: verify-recover");
     EVP_PKEY_CTX_free(c);
-    EVP_PKEY *kg = EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)2048);
-    CHECK(kg == NULL, "refused: key generation");
-    EVP_PKEY_free(kg);
 
     refuse_key("a 1024-bit private key", gen("RSA", 1024, 0, 0, NULL));
     refuse_key("a 2560-bit private key", gen("RSA", 2560, 0, 0, NULL));
@@ -585,7 +580,7 @@ static void case_x509(void) {
         {2, 0, 99, "ECDSA P-256"}, {3, 0, 99, "ECDSA P-384"}};
     unsigned char a[256], b[256];
     for (int i = 0; i < 4; i++) g[i] = priv_in(G, d[i]);
-    for (int i = 0; i < 5; i++) for (int h = 0; h < 3; h++) {
+    for (int i = 0; i < 5; i++) for (int h = 0; h < (c[i].key < 2 ? 4 : 3); h++) {
         EVP_PKEY *gk = g[c[i].key], *dk = d[c[i].key];
         long o = gofips_rsa_ops();
         for (int w = 0; w < 3; w++)
@@ -597,8 +592,8 @@ static void case_x509(void) {
         CHECK(na && na == nb && memcmp(a, b, na) == 0, "x509: %s, %s: the default provider's algorithm identifier", c[i].what, MDS[h]);
         CHECK(!alg_id(G, gk, MDS[h], c[i].pad, c[i].salt, a, na - 1), "x509: %s, %s: a short identifier buffer is refused", c[i].what, MDS[h]);
     }
-    CHECK(!x509_signed(0, g[0], d[0], "SHA1", PK1, 99, 0) && !x509_signed(0, g[2], d[2], "SHA1", 0, 99, 0)
-          && !x509_signed(0, g[0], d[0], "SHA2-224", PK1, 99, 0), "refused: a certificate signed with SHA-1 or SHA-224");
+    CHECK(!x509_signed(0, g[0], d[0], "SHA1", PK1, 99, 0) && !x509_signed(0, g[2], d[2], "SHA1", 0, 99, 0),
+          "refused: a certificate signed with SHA-1");
     CHECK(!x509_signed(0, g[0], d[0], "SHA2-256", PSS, RSA_PSS_SALTLEN_MAX, 0) && !x509_signed(0, g[0], d[0], "SHA2-256", PSS, 20, 0)
           && !alg_id(G, g[0], "SHA2-256", PSS, 20, a, sizeof a), "refused: a certificate with a PSS salt that is not of the hash length");
     CHECK(!alg_id(G, g[1], "SHA2-256", PK1, 99, a, sizeof a), "refused: a PKCS#1 v1.5 identifier for an RSA-PSS key");

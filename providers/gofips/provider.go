@@ -32,6 +32,7 @@ package main
 // extern const OSSL_ALGORITHM gofips_keyexch_algorithms[2];
 // extern const OSSL_ALGORITHM gofips_sig_algorithms[6];
 // extern const OSSL_ALGORITHM gofips_kem_algorithms[4];
+// extern const OSSL_ALGORITHM gofips_asym_cipher_algorithms[2];
 // extern const OSSL_PARAM gofips_prov_param_types[7];
 // extern const OSSL_ITEM gofips_reason_strings[2];
 // extern const OSSL_PARAM gofips_mac_settable_ctx_params_tbl[4];
@@ -476,6 +477,8 @@ func gofips_query_operation(provctx *C.void, operationID C.int, noStore *C.int) 
 		return (*C.OSSL_ALGORITHM)(unsafe.Pointer(&C.gofips_sig_algorithms[0]))
 	case C.OSSL_OP_KEM:
 		return (*C.OSSL_ALGORITHM)(unsafe.Pointer(&C.gofips_kem_algorithms[0]))
+	case C.OSSL_OP_ASYM_CIPHER:
+		return &C.gofips_asym_cipher_algorithms[0]
 	}
 	return nil
 }

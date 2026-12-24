@@ -89,6 +89,9 @@ if _cmac.count("CMACKDF: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestCMAC
 _cm = (OUT / "curves-mlkem-run.body").read_text()
 if _cm.count("CURVESMLKEM: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestCurves", _cm, re.M)) != 8 or "--- FAIL" in _cm:
     bad.append("curves-mlkem-run.body: not both modes passed")
+_oaep = (OUT / "rsa-oaep-run.body").read_text()
+if _oaep.count("RSAOAEP: ALL PASS") != 2 or len(re.findall(r"^--- PASS: TestOAEP", _oaep, re.M)) != 6 or "--- FAIL" in _oaep:
+    bad.append("rsa-oaep-run.body: not both modes passed")
 if (OUT / "tls12-run.body").read_text().count("TLS12: ALL PASS") != 2:
     bad.append("tls12-run.body: not both modes passed")
 _aes = (OUT / "aes-sha2-run.body").read_text()
@@ -131,7 +134,8 @@ MATRIX_ROWS = ["GOFIPS140 marker", "go test fips140=on", "go test fips140=only",
                "tls13_handshake fips140=on", "tls13_handshake fips140=only", "C acceptance",
                "differential T1-T13", "regtest", "guardtest", "audreg", "ecboundary", "paramshape13",
                "sha3_pbkdf2", "rsa_p384 fips140=on", "rsa_p384 fips140=only",
-               "rsa_sign fips140=on", "rsa_sign fips140=only", "cmac_kdf fips140=on", "cmac_kdf fips140=only",
+               "rsa_sign fips140=on", "rsa_sign fips140=only", "rsa_keygen_oaep fips140=on", "rsa_keygen_oaep fips140=only",
+               "cmac_kdf fips140=on", "cmac_kdf fips140=only",
                "curves_mlkem fips140=on", "curves_mlkem fips140=only", "tls12 fips140=on",
                "tls12 fips140=only", "aes_sha2 fips140=on", "aes_sha2 fips140=only", "approved coverage", "s_client -groups P-256", "config preference"]
 MATRIX_OK = re.compile(r"ALL PASS|ALL CHECKS PASSED|^0 defects$|^TLS 1\.3 handshake completed|"
@@ -200,6 +204,8 @@ write(T / "cmac-kdf-run.log", header("CMAC, KBKDF, cSHAKE, and the approved hash
       f"Build: {BUILD}", "Reference: the default provider in a separate library context. Go test timings removed.") + body(OUT / "cmac-kdf-run.body"))
 write(T / "curves-mlkem-run.log", header("EC curves, ECDSA hashes, Ed25519 and ML-KEM (E-49): curves_mlkem.c and curves_mlkem_test.go under fips140=on and only.",
       f"Build: {BUILD}", "Keys, signatures and peers from the default provider in a separate library context. Go test timings removed.") + body(OUT / "curves-mlkem-run.body"))
+write(T / "rsa-oaep-run.log", header("RSA key generation and OAEP (E-48): rsa_keygen_oaep.c and rsa_oaep_test.go under fips140=on and only.",
+      f"Build: {BUILD}", "Reference: the default provider in a separate library context. Go test timings removed.") + body(OUT / "rsa-oaep-run.body"))
 write(T / "tls12-run.log", header("TLS 1.2 (E-42): tls12.c under fips140=on and only: TLS1-PRF against the default provider, TLS 1.2 handshakes with GCM records and resumption, refusals.",
       f"Build: {BUILD}", "Keys, certificates and peers from the default provider in a separate library context.") + body(OUT / "tls12-run.body"))
 write(T / "aes-sha2-run.log", header("AES modes, GCM nonces, SHA-2 and the approved-algorithm table (E-47): aes_sha2.c and gcm_general_test.go under fips140=on and only, approved_coverage.c.",
@@ -401,7 +407,7 @@ def cell(text, key):
     m = re.search(r"^  " + re.escape(key) + r"\s+(.*)$", text, re.M)
     v = m.group(1).strip() if m else "MISSING"
     v = (v.replace("TLS13 HANDSHAKE: ", "").replace("REGTEST: ", "").replace("GUARDTEST: ", "")
-         .replace("AUDREG: ", "").replace("ECBOUNDARY: ", "").replace("SHA3PBKDF2: ", "").replace("RSAP384: ", "").replace("RSASIGN: ", "").replace("CMACKDF: ", "").replace("CURVESMLKEM: ", "").replace("TLS12: ", "").replace("AESSHA2: ", "").replace("COVERAGE: ", "").replace("ALL CHECKS PASSED", "ALL PASS"))
+         .replace("AUDREG: ", "").replace("ECBOUNDARY: ", "").replace("SHA3PBKDF2: ", "").replace("RSAP384: ", "").replace("RSASIGN: ", "").replace("RSAOAEP: ", "").replace("CMACKDF: ", "").replace("CURVESMLKEM: ", "").replace("TLS12: ", "").replace("AESSHA2: ", "").replace("COVERAGE: ", "").replace("ALL CHECKS PASSED", "ALL PASS"))
     v = re.sub(r"PARAMSHAPE13: ALL PASS.*", "ALL PASS", v)
     v = re.sub(r"TLS 1.3 handshake completed.*", "completed", v)
     v = re.sub(r"(\d+) pass, 0 fail", r"\1 pass", v)
@@ -422,6 +428,7 @@ ROWS = [("go test fips140=on (E-37)", "go test fips140=on"), ("go test fips140=o
         ("ecboundary (E-34)", "ecboundary"), ("paramshape13", "paramshape13"), ("sha3_pbkdf2 (E-39)", "sha3_pbkdf2"),
         ("rsa_p384 on (E-40)", "rsa_p384 fips140=on"), ("rsa_p384 only (E-40)", "rsa_p384 fips140=only"),
         ("rsa_sign on (E-46)", "rsa_sign fips140=on"), ("rsa_sign only (E-46)", "rsa_sign fips140=only"),
+        ("rsa_keygen_oaep on (E-48)", "rsa_keygen_oaep fips140=on"), ("rsa_keygen_oaep only (E-48)", "rsa_keygen_oaep fips140=only"),
         ("cmac_kdf on (E-50)", "cmac_kdf fips140=on"), ("cmac_kdf only (E-50)", "cmac_kdf fips140=only"),
         ("curves_mlkem on (E-49)", "curves_mlkem fips140=on"), ("curves_mlkem only (E-49)", "curves_mlkem fips140=only"),
         ("tls12 on (E-42)", "tls12 fips140=on"), ("tls12 only (E-42)", "tls12 fips140=only"),

@@ -256,7 +256,34 @@ int main(int argc, char **argv) {
     BIGNUM *rbn = NULL;
     PROBE("rsa-keymgmt get n", rk && EVP_PKEY_get_bn_param(rk, "n", &rbn));
     BN_free(rbn);
-    PROBE("rsa-keymgmt keygen", EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)2048) != NULL);
+    EVP_PKEY *rgk = NULL;
+    PROBE("rsa-keymgmt keygen", (rgk = EVP_PKEY_Q_keygen(G, NULL, "RSA", (size_t)2048)) != NULL);
+    OSSL_PARAM gnull[2] = { OSSL_PARAM_construct_size_t("bits", NULL), OSSL_PARAM_construct_end() };
+    PROBE("rsa-keymgmt gen init, bits with no data", EVP_PKEY_keygen_init(rc) && EVP_PKEY_CTX_set_params(rc, gnull));
+    gnull[0] = OSSL_PARAM_construct_BN("e", NULL, 3);
+    PROBE("rsa-keymgmt gen e with no data", EVP_PKEY_CTX_set_params(rc, gnull));
+
+    /* ---- rsa-oaep family ---- */
+    EVP_PKEY_CTX *oc = rgk ? EVP_PKEY_CTX_new_from_pkey(G, rgk, NULL) : NULL;
+    unsigned char ob[256];
+    size_t ol = sizeof ob;
+    OSSL_PARAM onull[2] = { OSSL_PARAM_construct_int("pad-mode", NULL), OSSL_PARAM_construct_end() };
+    PROBE("rsa-oaep encrypt before settings", oc && EVP_PKEY_encrypt_init(oc) && EVP_PKEY_encrypt(oc, ob, &ol, ob, 16));
+    PROBE("rsa-oaep pad mode with no data", oc && EVP_PKEY_CTX_set_params(oc, onull));
+    onull[0] = OSSL_PARAM_construct_utf8_string("digest", NULL, 4);
+    PROBE("rsa-oaep digest with no data", oc && EVP_PKEY_CTX_set_params(oc, onull));
+    onull[0] = OSSL_PARAM_construct_octet_string("oaep-label", NULL, 4);
+    PROBE("rsa-oaep label with no data", oc && EVP_PKEY_CTX_set_params(oc, onull));
+    PROBE("rsa-oaep settings", oc && EVP_PKEY_CTX_set_rsa_padding(oc, RSA_PKCS1_OAEP_PADDING) > 0
+                                && EVP_PKEY_CTX_set_rsa_oaep_md_name(oc, "SHA2-256", NULL) > 0);
+    PROBE("rsa-oaep encrypt nil-in nonzero len", oc && (ol = sizeof ob, EVP_PKEY_encrypt(oc, ob, &ol, NULL, 16)));
+    PROBE("rsa-oaep encrypt nil-in zero len", oc && (ol = sizeof ob, EVP_PKEY_encrypt(oc, ob, &ol, NULL, 0)));
+    PROBE("rsa-oaep decrypt garbage", oc && EVP_PKEY_decrypt_init(oc) > 0 && EVP_PKEY_CTX_set_rsa_padding(oc, RSA_PKCS1_OAEP_PADDING) > 0
+                                       && EVP_PKEY_CTX_set_rsa_oaep_md_name(oc, "SHA2-256", NULL) > 0
+                                       && (ol = sizeof ob, EVP_PKEY_decrypt(oc, ob, &ol, nb, sizeof nb)));
+    PROBE("rsa-oaep decrypt empty", oc && (ol = sizeof ob, EVP_PKEY_decrypt(oc, ob, &ol, nb, 0)));
+    EVP_PKEY_CTX_free(oc);
+    EVP_PKEY_free(rgk);
     EVP_PKEY_CTX_free(rc);
     EVP_PKEY_free(rk2);
 

@@ -288,10 +288,15 @@ rand: 15 exports
   gofips_rand_unlock
   gofips_rand_verify_zeroization
   gofips_random_bytes
-rsa-keymgmt: 13 exports
+rsa-keymgmt: 19 exports
   gofips_rsa_keymgmt_dup
   gofips_rsa_keymgmt_export
   gofips_rsa_keymgmt_free
+  gofips_rsa_keymgmt_gen
+  gofips_rsa_keymgmt_gen_cleanup
+  gofips_rsa_keymgmt_gen_init
+  gofips_rsa_keymgmt_gen_set_params
+  gofips_rsa_keymgmt_gen_settable_params
   gofips_rsa_keymgmt_get_params
   gofips_rsa_keymgmt_gettable_params
   gofips_rsa_keymgmt_has
@@ -301,7 +306,20 @@ rsa-keymgmt: 13 exports
   gofips_rsa_keymgmt_new
   gofips_rsa_keymgmt_query_operation_name
   gofips_rsa_keymgmt_validate
+  gofips_rsa_pss_keymgmt_gen_init
   gofips_rsa_pss_keymgmt_new
+rsa-oaep: 11 exports
+  gofips_rsa_oaep_decrypt
+  gofips_rsa_oaep_decrypt_init
+  gofips_rsa_oaep_dupctx
+  gofips_rsa_oaep_encrypt
+  gofips_rsa_oaep_encrypt_init
+  gofips_rsa_oaep_freectx
+  gofips_rsa_oaep_get_ctx_params
+  gofips_rsa_oaep_gettable_ctx_params
+  gofips_rsa_oaep_newctx
+  gofips_rsa_oaep_set_ctx_params
+  gofips_rsa_oaep_settable_ctx_params
 rsa-sig: 19 exports
   gofips_rsa_sig_digest_sign
   gofips_rsa_sig_digest_sign_final

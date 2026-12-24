@@ -48,12 +48,12 @@ evidence each release attaches (audit page 10).
 - `cmac.go`, CMAC and KBKDF, over the module functions `cmac_module.go`
   binds. `cshake.go`, cSHAKE.
 - `kdf_sha3.go`, SHA-3, SHAKE and PBKDF2. `rsa.go`, RSA keys and RSA
-  signatures.
+  signatures; `rsa_gen.go`, RSA key generation; `rsa_oaep.go`, RSA-OAEP.
 - `debug_tag.go`, `debug_release.go`, the debug-trace switch: on only in a
   `-tags gofips_debug` build.
 - `openssl-gofips.cnf`, the gofips-only OpenSSL config the `-fips` images
   ship.
-- `dispatch.c`, C-side `OSSL_DISPATCH` / `OSSL_ALGORITHM` /
+- `dispatch.c` and `rsa_dispatch.c`, C-side `OSSL_DISPATCH` / `OSSL_ALGORITHM` /
   `OSSL_PARAM` / `OSSL_ITEM` tables (function pointers must live in C;
   cgo cannot take Go function addresses from Go code). Also hosts the
   provider-name/version/status param table and the reason-strings table.
@@ -110,11 +110,13 @@ evidence bundle). Emulation shows functional correctness only.
    SHA-3 (also deterministic), and, except for P-224, ECDH. Ed25519 and
    Ed25519ph signatures. ML-KEM-768 and ML-KEM-1024 key generation,
    encapsulation and decapsulation, with private keys as seeds.
-5. RSA signatures, PKCS#1 v1.5 and PSS, with SHA-256/384/512 and imported
+5. RSA signatures, PKCS#1 v1.5 and PSS, with SHA-224/256/384/512 and
    keys the module approves (2048 bits or more, e of 65537 or more).
    Private keys are 2048, 3072 or 4096 bits, the sizes CAVP tested. A
    private key needs its two primes; the CRT values are optional and are
-   checked against d.
+   checked against d. Key generation for these sizes, with e = 65537.
+   RSA-OAEP encryption and decryption with a SHA-2 or SHA-3 digest, which
+   the caller must set (OpenSSL's default is SHA-1, which is refused).
 6. Certificates, requests and CRLs signed with EC, Ed25519 or RSA keys
    (`X509_sign` and its variants).
 7. TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret,
@@ -127,13 +129,16 @@ evidence bundle). Emulation shows functional correctness only.
 Each has known-vector or differential evidence against the default
 provider in the release's evidence bundle, and the provider's
 per-operation counters record the operations it served. Fail-closed
-surface: MD5, X25519, ChaCha20-Poly1305, ML-KEM-512, RSA encryption,
-decryption and key generation, TLS 1.1 and older, and TLS 1.2 CBC suites
-are not served, nor is SSHKDF, which the module has but does not expose;
-the full list is audit page 03. SHA-1 is registered as an explicitly
+surface: MD5, X25519, ChaCha20-Poly1305, ML-KEM-512, RSA encryption
+without OAEP, TLS 1.1 and older, and TLS 1.2 CBC suites are not served, nor
+is SSHKDF, which the module has but does not expose; the full list is audit
+page 03. SHA-1 is registered as an explicitly
 non-approved digest (`fips=no`): it runs outside the validated module, for
 non-security identifiers only, and is not accepted by HMAC, HKDF, PBKDF2
 or a signature.
+
+Signatures, OAEP, MACs and KDFs always use this provider's own digests. A
+property query passed with a digest name is accepted and ignored.
 
 ## Tables in C
 

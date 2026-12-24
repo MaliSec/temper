@@ -38,7 +38,7 @@ Changing either one, or loading another provider (including with
 | Key derivation | HKDF (see "APIs that bypass the provider"), PBKDF2 (salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3) |
 | Elliptic curve | P-224, P-256, P-384 and P-521: key generation, ECDSA sign and verify (SHA-2, SHA-3), and ECDH except with P-224. Ed25519 key generation, sign and verify |
 | ML-KEM | ML-KEM-768 and ML-KEM-1024: key generation, encapsulation, decapsulation |
-| RSA | Signatures only: sign and verify, PKCS#1 v1.5 and PSS, SHA-256/384/512; signing with keys of 2048, 3072 or 4096 bits, verification with keys of 2048 bits or more |
+| RSA | Key generation (2048, 3072 or 4096 bits, public exponent 65537); sign and verify, PKCS#1 v1.5 and PSS, SHA-224/256/384/512; encrypt and decrypt with OAEP and a SHA-2 or SHA-3 `oaepHash`. Private keys and encryption use 2048, 3072 or 4096 bits; verification accepts 2048 bits or more |
 | Ciphers | AES-CBC and AES-CTR with 128, 192 and 256-bit keys; AES-128-GCM and AES-256-GCM; AES-192-GCM decryption |
 | Random | `crypto.randomBytes`, `crypto.randomUUID`, WebCrypto `getRandomValues` |
 | TLS | TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret; see below |
@@ -100,7 +100,11 @@ the HMAC key.
 These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
 
 - MD5, MD4, RIPEMD-160, BLAKE2.
-- RSA encryption, decryption and key generation.
+- RSA encryption and decryption with PKCS#1 v1.5, no padding, or SHA-1.
+  Node's default `oaepHash` is `sha1`, so `publicEncrypt` and
+  `privateDecrypt` need an explicit one, such as `sha256`.
+- RSA key generation with other sizes or public exponents, and RSA-PSS key
+  pairs with a `hashAlgorithm`, `mgf1HashAlgorithm` or `saltLength`.
 - RSA signing or verification with SHA-1, a key under 2048 bits or a public
   exponent below 65537, or PSS with a salt longer than the hash (all
   non-approved in the module).

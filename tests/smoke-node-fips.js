@@ -82,7 +82,7 @@ for (const key of [rsaKey,
   crypto.createPrivateKey({ key: rsaKey.export({ format: "jwk" }), format: "jwk" })]) {
   assert.ok(crypto.verify("sha256", msg, { key: rsaKeyPub, padding: PSS, saltLength: 32 },
     crypto.sign("sha256", msg, { key, padding: PSS })), "RSA-PSS signature with the default salt");
-  for (const md of ["sha256", "sha384", "sha512"]) {
+  for (const md of ["sha224", "sha256", "sha384", "sha512"]) {
     assert.ok(crypto.verify(md, msg, rsaKeyPub, crypto.sign(md, msg, key)), `RSA PKCS#1 v1.5 ${md} signature`);
     const opts = { padding: PSS, saltLength: crypto.constants.RSA_PSS_SALTLEN_DIGEST };
     assert.ok(crypto.verify(md, msg, { key: rsaKeyPub, ...opts }, crypto.sign(md, msg, { key, ...opts })), `RSA-PSS ${md} signature`);
@@ -95,6 +95,18 @@ for (const [type, opts, md] of [["ec", { namedCurve: "P-224" }, "sha256"], ["ec"
   const sig = crypto.sign(md, msg, privateKey);
   assert.ok(crypto.verify(md, msg, publicKey, sig) && !crypto.verify(md, Buffer.from("x"), publicKey, sig), `${type} ${opts.namedCurve || ""} signature`);
 }
+
+// RSA key generation and OAEP with an explicit SHA-2 or SHA-3 hash.
+const rsaPair = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+assert.strictEqual(rsaPair.privateKey.asymmetricKeyDetails.publicExponent, 65537n);
+assert.ok(crypto.verify("sha256", msg, rsaPair.publicKey, crypto.sign("sha256", msg, rsaPair.privateKey)), "generated RSA key signs");
+for (const oaepHash of ["sha224", "sha256", "sha384", "sha512", "sha3-256"]) {
+  const opts = { oaepHash, oaepLabel: Buffer.from("label") };
+  const ct = crypto.publicEncrypt({ key: rsaPair.publicKey, ...opts }, msg);
+  assert.ok(crypto.privateDecrypt({ key: rsaPair.privateKey, ...opts }, ct).equals(msg), `RSA-OAEP ${oaepHash} round trip`);
+}
+const oaepSha256 = fs.readFileSync("/tls/rsa-oaep-sha256.bin");
+assert.ok(crypto.privateDecrypt({ key: rsaKey, oaepHash: "sha256" }, oaepSha256).equals(msg), "RSA-OAEP ciphertext from the openssl command");
 
 // A refusal is a plain Error from OpenSSL, or (Node 26) a TypeError saying
 // the type is not supported, which Node decides by asking OpenSSL. Other
@@ -117,9 +129,14 @@ assert.throws(() => crypto.scryptSync("password", "0123456789abcdef", 32), /unsu
 refused("pbkdf2 with an 8-byte salt", () => crypto.pbkdf2Sync("password", "01234567", 1000, 32, "sha256"));
 refused("pbkdf2 with SHA-1", () => crypto.pbkdf2Sync("password", "0123456789abcdef", 1000, 32, "sha1"));
 refused("pbkdf2 with a 104-bit derived key", () => crypto.pbkdf2Sync("password", "0123456789abcdef", 1000, 13, "sha256"));
-refused("RSA key generation", () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }));
-refused("RSA encryption", () => crypto.publicEncrypt(rsaPub, Buffer.from("x")));
-refused("RSA decryption", () => crypto.privateDecrypt(fs.readFileSync("/tls/rsa-key.pem"), fs.readFileSync("/tls/rsa-oaep.bin")));
+refused("1024-bit RSA key generation", () => crypto.generateKeyPairSync("rsa", { modulusLength: 1024 }));
+refused("RSA key generation with e = 3", () => crypto.generateKeyPairSync("rsa", { modulusLength: 2048, publicExponent: 3 }));
+refused("RSA-OAEP with the default SHA-1", () => crypto.publicEncrypt(rsaPub, Buffer.from("x")));
+refused("RSA PKCS#1 v1.5 encryption", () => crypto.publicEncrypt({ key: rsaPub, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from("x")));
+// Node itself refuses this without OpenSSL's implicit rejection.
+assert.throws(() => crypto.privateDecrypt({ key: rsaKey, padding: crypto.constants.RSA_PKCS1_PADDING }, oaepSha256),
+  /RSA_PKCS1_PADDING is no longer supported/, "RSA PKCS#1 v1.5 decryption must be refused");
+refused("RSA-OAEP decryption with the default SHA-1", () => crypto.privateDecrypt(fs.readFileSync("/tls/rsa-key.pem"), fs.readFileSync("/tls/rsa-oaep.bin")));
 refused("RSA signing with SHA-1", () => crypto.sign("sha1", msg, rsaKey));
 refused("RSA-PSS signing with a 33-byte salt", () => crypto.sign("sha256", msg, { key: rsaKey, padding: PSS, saltLength: 33 }));
 refused("privateEncrypt", () => crypto.privateEncrypt(rsaKey, Buffer.from("x")));
@@ -290,5 +307,5 @@ async function publicTls() {
   await localTls();
   await webcrypto();
   const pub = await publicTls();
-  console.log(`smoke ok: node-fips ${process.version} (gofips serves crypto, RSA sign and verify, P-384, local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused), RSA server certificate, ${pub}; md5, RSA decryption and key generation, X25519, short-salt pbkdf2 refused; no TLS 1.1 in the base; guard refuses DH, primes, ECDH.setPrivateKey, EC private JWKs; no legacy)`);
+  console.log(`smoke ok: node-fips ${process.version} (gofips serves crypto, RSA sign, verify, key generation and OAEP, P-384, local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused), RSA server certificate, ${pub}; md5, RSA encryption with PKCS#1 v1.5 or SHA-1, X25519, short-salt pbkdf2 refused; no TLS 1.1 in the base; guard refuses DH, primes, ECDH.setPrivateKey, EC private JWKs; no legacy)`);
 })().catch((e) => { console.error(e); process.exit(1); });

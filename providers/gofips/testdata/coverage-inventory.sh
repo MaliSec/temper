@@ -38,6 +38,7 @@ def family(name):
     if name.startswith('gofips_tls1prf'): return 'tls1prf'
     if name.startswith('gofips_rsa_keymgmt') or name.startswith('gofips_rsa_pss_keymgmt'): return 'rsa-keymgmt'
     if name.startswith('gofips_rsa_sig'): return 'rsa-sig'
+    if name.startswith('gofips_rsa_oaep'): return 'rsa-oaep'
     if name.startswith('gofips_hmac_keymgmt'): return 'hmac-keymgmt'
     if name.startswith('gofips_hmac_sig'): return 'hmac-sig'
     if name.startswith('gofips_ed25519_keymgmt'): return 'ed25519-keymgmt'

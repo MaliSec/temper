@@ -1,9 +1,9 @@
 package main
 
 // rsa.go: RSA keys and RSA signatures (PKCS#1 v1.5 and PSS), for certificate
-// chains and TLS with RSA certificates. Signatures only: no decryption,
-// encryption or key generation. crypto/rsa in a GOFIPS140 build is the
-// module's FIPS 186-5 RSA SigGen and SigVer (SP 5247 Table 6).
+// chains and TLS with RSA certificates. crypto/rsa in a GOFIPS140 build is the
+// module's FIPS 186-5 RSA SigGen and SigVer (SP 5247 Table 6). Key generation
+// is in rsa_gen.go, encryption and decryption in rsa_oaep.go.
 
 // #define OSSL_provider_init SUPPRESSED_OSSL_provider_init
 // #include <openssl/core_dispatch.h>
@@ -495,13 +495,22 @@ var queryNameRSA = C.CString("RSA")
 
 //export gofips_rsa_keymgmt_query_operation_name
 func gofips_rsa_keymgmt_query_operation_name(operationID C.int) *C.char {
-	if operationID == C.OSSL_OP_SIGNATURE {
+	if operationID == C.OSSL_OP_SIGNATURE || operationID == C.OSSL_OP_ASYM_CIPHER {
 		return queryNameRSA
 	}
 	return nil
 }
 
 // ---- signatures ----
+
+// rsaMDFromName adds SHA-224, which CAVP lists for RSA SigGen and SigVer.
+func rsaMDFromName(name string) cryptoc.Hash {
+	switch name {
+	case "sha224", "SHA2-224", "SHA224":
+		return cryptoc.SHA224
+	}
+	return sigMDFromName(name)
+}
 
 type rsaSigCtx struct {
 	mu   sync.Mutex
@@ -559,7 +568,7 @@ func rsaSigInit(sctx, provkey C.uint64_t, mdname *C.char, params *C.OSSL_PARAM, 
 	}
 	var md cryptoc.Hash
 	if mdname != nil {
-		if md = sigMDFromName(C.GoString(mdname)); md == 0 {
+		if md = rsaMDFromName(C.GoString(mdname)); md == 0 {
 			return 0
 		}
 	}
@@ -861,13 +870,13 @@ func rsaSetParams(s *rsaSigCtx, params *C.OSSL_PARAM) C.int {
 				return 0
 			}
 		case C.OSSL_SIGNATURE_PARAM_DIGEST:
-			md := sigMDFromName(str)
+			md := rsaMDFromName(str)
 			if !isStr || md == 0 || (s.h != nil && md != s.md) {
 				return 0
 			}
 			s.md = md
 		case C.OSSL_SIGNATURE_PARAM_MGF1_DIGEST:
-			md := sigMDFromName(str)
+			md := rsaMDFromName(str)
 			if !isStr || md == 0 {
 				return 0
 			}
@@ -964,7 +973,7 @@ func gofips_rsa_sig_get_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 				if md == 0 {
 					return 0
 				}
-				ok = setUtf8Ptr(p, map[cryptoc.Hash]string{cryptoc.SHA256: "SHA2-256", cryptoc.SHA384: "SHA2-384", cryptoc.SHA512: "SHA2-512"}[md])
+				ok = setUtf8Ptr(p, map[cryptoc.Hash]string{cryptoc.SHA224: "SHA2-224", cryptoc.SHA256: "SHA2-256", cryptoc.SHA384: "SHA2-384", cryptoc.SHA512: "SHA2-512"}[md])
 			case C.OSSL_SIGNATURE_PARAM_PSS_SALTLEN:
 				ok = setIntParam(p, salt)
 			}

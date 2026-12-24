@@ -76,6 +76,9 @@ var ed25519AlgorithmID = derTLV(0x30, derTLV(6, []byte{0x2b, 0x65, 0x70}))
 // if pss is set (RFC 4055).
 func rsaAlgorithmID(md cryptoc.Hash, pss *rsa.PSSOptions) []byte {
 	arc := shaArc(md)
+	if md == cryptoc.SHA224 {
+		arc = 4 // RSA only: ECDSA's arcs are in another order
+	}
 	if arc == 0 {
 		return nil
 	}

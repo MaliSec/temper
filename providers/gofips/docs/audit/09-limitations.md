@@ -69,9 +69,15 @@ last_updated: 2026-12-23
 
 ## RSA, P-384, PBKDF2 and SHA-3
 
-- RSA is for signatures only. Decryption, and with it TLS 1.2 RSA key
-  exchange, encryption and key generation are refused; create RSA keys
-  outside the image and import them (E-46).
+- RSA encryption and decryption need OAEP padding and an explicit SHA-2 or
+  SHA-3 digest. A caller that sets no digest gets OpenSSL's SHA-1 default
+  and is refused; ciphertexts made with SHA-1 cannot be decrypted. PKCS#1
+  v1.5, and with it TLS 1.2 RSA key exchange, is refused (E-48).
+- OAEP is approved for transporting keys (KTS-IFC). The provider cannot
+  tell a key from other data: encrypting anything else is the caller's
+  responsibility.
+- RSA keys are generated with 2048, 3072 or 4096 bits and e = 65537, and
+  the progress callback is not called (E-48).
 - RSA refuses keys the module marks non-approved (a modulus under 2048
   bits or of odd length, e of 2^16 or less, more than two primes, primes of
   different lengths) and PSS salts longer than the hash. PSS with salt

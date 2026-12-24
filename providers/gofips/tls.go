@@ -188,7 +188,7 @@ func regGetSig(id uint64) *sigCtx {
 // hashClone duplicates a mid-stream hash state via
 // encoding.BinaryMarshaler/Unmarshaler. The digest types are unexported, so
 // the fresh destination is selected by (size, blocksize), unambiguous for
-// the registered set (sha1 20/64, sha256 32/64, sha384 48/128, sha512 64/128).
+// the registered set (sha1 20/64, sha224 28/64, sha256 32/64, sha384 48/128, sha512 64/128).
 func hashClone(src hash.Hash) hash.Hash {
 	m, ok := src.(interface{ MarshalBinary() ([]byte, error) })
 	if !ok {
@@ -202,6 +202,8 @@ func hashClone(src hash.Hash) hash.Hash {
 	switch {
 	case src.Size() == 20 && src.BlockSize() == 64:
 		dst = sha1.New()
+	case src.Size() == 28 && src.BlockSize() == 64:
+		dst = sha256.New224()
 	case src.Size() == 32 && src.BlockSize() == 64:
 		dst = sha256.New()
 	case src.Size() == 48 && src.BlockSize() == 128:
@@ -3272,6 +3274,8 @@ func sigMDFromName(name string) cryptoc.Hash {
 
 func sigHash(md cryptoc.Hash) hash.Hash {
 	switch md {
+	case cryptoc.SHA224:
+		return sha256.New224()
 	case cryptoc.SHA256:
 		return sha256.New()
 	case cryptoc.SHA384:
@@ -3628,6 +3632,9 @@ func gofips_sig_settable_ctx_params(sctx C.uint64_t, provctx *C.void) *C.OSSL_PA
 func hashFor(md cryptoc.Hash, tbs *C.uchar, tbslen int) []byte {
 	b := unsafe.Slice((*byte)(unsafe.Pointer(tbs)), tbslen)
 	switch md {
+	case cryptoc.SHA224:
+		s := sha256.Sum224(b)
+		return s[:]
 	case cryptoc.SHA256:
 		s := sha256.Sum256(b)
 		return s[:]
