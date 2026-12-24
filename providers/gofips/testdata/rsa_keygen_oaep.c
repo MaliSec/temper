@@ -152,6 +152,14 @@ static void case_keygen(void) {
                        OSSL_PARAM_construct_BN("e", e, sizeof e), OSSL_PARAM_construct_end()};
     CHECK(c && EVP_PKEY_CTX_set_params(c, p) == 1 && EVP_PKEY_generate(c, &k) == 1 && is_key(k, 2048),
           "keygen: an OSSL_PARAM array");
+    EVP_PKEY_free(k); k = NULL;
+    /* ClickHouse's name for the exponent */
+    p[2] = OSSL_PARAM_construct_BN("pubexp", e, 3);
+    CHECK(c && EVP_PKEY_CTX_set_params(c, p) == 1 && EVP_PKEY_generate(c, &k) == 1 && is_key(k, 2048), "keygen: pubexp = 65537");
+    e[0] = 3; e[2] = 0;
+    CHECK(c && EVP_PKEY_CTX_set_params(c, p) != 1, "refused: pubexp = 3");
+    e[0] = 1; e[2] = 1;
+    p[2] = OSSL_PARAM_construct_BN("e", e, sizeof e);
     if (c) EVP_PKEY_CTX_set_cb(c, progress);
     EVP_PKEY *k2 = NULL;
     CHECK(c && EVP_PKEY_generate(c, &k2) == 1 && is_key(k2, 2048) && calls == 0, "keygen: a progress callback is accepted and not called");
