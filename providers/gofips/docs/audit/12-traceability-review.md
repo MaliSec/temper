@@ -30,6 +30,8 @@ last_updated: 2026-12-23
 | Panic containment, all exported families (05) | panictest + inventory | E-34 |
 | Documented commands work on a clean checkout | docclean | E-34 |
 | RSA signatures by imported keys the module approves; RSA certificates in TLS (03, 08) | rsa_sign.c, rsa_test.go | E-46 |
+| AES modes, generated GCM nonces, short SHA-2, `fips=yes` as the default query (03) | aes_sha2.c, gcm_general_test.go | E-47 |
+| Every validated algorithm is served or explained (03) | approved_coverage.c, approved-algorithms.txt | E-47 |
 | Release evidence is from the shipped provider, both architectures | evidence bundle, gofips-shipped.txt | E-43 |
 | arm64 native suites; qemu record functional only (10) | suites-aarch64/, arm64-evidence.txt | E-41, E-12 |
 | RAND reaches module DRBG, fips140=on (11) | source + logs | E-10, E-09 |
@@ -92,6 +94,14 @@ for t in 1 2 3 4 5 6 7 8 9 10 11 12 13; do ./diff-suite <dir-with-gofips.so> $t;
 cc providers/gofips/testdata/rsa_sign.c -o rsa_sign \
   $(pkg-config --cflags --libs openssl)
 GODEBUG=fips140=on ./rsa_sign <dir-with-gofips.so>
+
+# AES modes, GCM nonces, SHA-2, and the approved-algorithm table (E-47)
+for t in aes_sha2 approved_coverage; do
+  cc providers/gofips/testdata/$t.c -o $t $(pkg-config --cflags --libs openssl)
+done
+GODEBUG=fips140=on ./aes_sha2 <dir-with-gofips.so>
+GODEBUG=fips140=on ./approved_coverage <dir-with-gofips.so> \
+  providers/gofips/testdata/approved-algorithms.txt
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \

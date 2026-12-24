@@ -317,6 +317,11 @@ const OSSL_DISPATCH gofips_shake_256_dispatch[] = {
     {0, NULL},
 };
 
+/* aes_sha2_dispatch.c */
+extern const OSSL_DISPATCH gofips_sha224_dispatch[];
+extern const OSSL_DISPATCH gofips_sha512_224_dispatch[];
+extern const OSSL_DISPATCH gofips_sha512_256_dispatch[];
+
 const OSSL_ALGORITHM gofips_digest_algorithms[] = {
     /* Algorithm names here and below match the default provider's
      * (providers/implementations/include/prov/names.h). libssl fetches by
@@ -343,6 +348,12 @@ const OSSL_ALGORITHM gofips_digest_algorithms[] = {
      "SHA-384 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"SHA2-512:SHA-512:SHA512:2.16.840.1.101.3.4.2.3", "provider=gofips,fips=yes", gofips_digest512_dispatch,
      "SHA-512 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"SHA2-224:SHA-224:SHA224:2.16.840.1.101.3.4.2.4", "provider=gofips,fips=yes", gofips_sha224_dispatch,
+     "SHA-224 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"SHA2-512/224:SHA-512/224:SHA512-224:2.16.840.1.101.3.4.2.5", "provider=gofips,fips=yes", gofips_sha512_224_dispatch,
+     "SHA-512/224 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"SHA2-512/256:SHA-512/256:SHA512-256:2.16.840.1.101.3.4.2.6", "provider=gofips,fips=yes", gofips_sha512_256_dispatch,
+     "SHA-512/256 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"SHA3-224:2.16.840.1.101.3.4.2.7", "provider=gofips,fips=yes", gofips_sha3_224_dispatch,
      "SHA3-224 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"SHA3-256:2.16.840.1.101.3.4.2.8", "provider=gofips,fips=yes", gofips_sha3_256_dispatch,
@@ -531,8 +542,8 @@ const OSSL_DISPATCH gofips_rand_dispatch[] = {
 };
 
 const OSSL_ALGORITHM gofips_rand_algorithms[] = {
-    {"CTR-DRBG", "provider=gofips", gofips_rand_dispatch,
-     "Go crypto/rand: the module's SP 800-90A DRBG in FIPS mode; OpenSSL DRBG controls not forwarded (audit page 11)"},
+    {"CTR-DRBG", "provider=gofips,fips=yes", gofips_rand_dispatch,
+     "CTR-DRBG (Go Cryptographic Module v1.0.0, CMVP #5247; OpenSSL DRBG controls not forwarded, audit page 11)"},
     {NULL, NULL, NULL, NULL},
 };
 
@@ -884,59 +895,15 @@ const OSSL_DISPATCH gofips_cipher_dispatch[] = {
     {0, NULL},
 };
 
-extern void *gofips_cbc_newctx(void *provctx);
-extern void gofips_cbc_freectx(void *cctx);
-extern void *gofips_cbc_dupctx(void *cctx);
-extern int gofips_cbc_get_params(OSSL_PARAM params[]);
-
-const OSSL_DISPATCH gofips_cbc_dispatch[] = {
-    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cbc_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cbc_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cbc_dupctx},
-    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
-    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
-    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
-    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
-    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
-    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cbc_get_params},
-    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
-    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
-    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
-    {0, NULL},
-};
-
-extern void *gofips_cbc128_newctx(void *provctx);
-extern int gofips_cbc128_get_params(OSSL_PARAM params[]);
-
-const OSSL_DISPATCH gofips_cbc128_dispatch[] = {
-    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cbc128_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cbc_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cbc_dupctx},
-    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
-    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
-    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
-    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
-    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
-    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cbc128_get_params},
-    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
-    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
-    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
-    {0, NULL},
-};
-
 extern int gofips_cipher128_get_params(OSSL_PARAM params[]);
 extern void *gofips_cipher128_newctx(void *provctx);
-extern void gofips_cipher128_freectx(void *cctx);
-extern void *gofips_cipher128_dupctx(void *cctx);
+extern int gofips_cipher192_get_params(OSSL_PARAM params[]);
+extern void *gofips_cipher192_newctx(void *provctx);
 
 const OSSL_DISPATCH gofips_cipher128_dispatch[] = {
     {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cipher128_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher128_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher128_dupctx},
+    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher_freectx},
+    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher_dupctx},
     {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
     {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
     {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
@@ -951,22 +918,57 @@ const OSSL_DISPATCH gofips_cipher128_dispatch[] = {
     {0, NULL},
 };
 
+const OSSL_DISPATCH gofips_cipher192_dispatch[] = {
+    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cipher192_newctx},
+    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher_freectx},
+    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher_dupctx},
+    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
+    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
+    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
+    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
+    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
+    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cipher192_get_params},
+    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
+    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
+    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
+    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
+    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
+    {0, NULL},
+};
+
+/* aes_sha2_dispatch.c */
+extern const OSSL_DISPATCH gofips_cbc128_dispatch[];
+extern const OSSL_DISPATCH gofips_cbc192_dispatch[];
+extern const OSSL_DISPATCH gofips_cbc256_dispatch[];
+extern const OSSL_DISPATCH gofips_ctr128_dispatch[];
+extern const OSSL_DISPATCH gofips_ctr192_dispatch[];
+extern const OSSL_DISPATCH gofips_ctr256_dispatch[];
+
 const OSSL_ALGORITHM gofips_cipher_algorithms[] = {
-    /* AES-GCM carries fips=yes: it runs through the module's TLS 1.3 GCM
-     * (NewGCMForTLS13), an approved IV-generation API in SP 2.7, which
-     * conditions it on use "in the context of the respective protocols".
-     * The label therefore covers TLS 1.3 record protection. A cipher row
-     * cannot be limited to TLS callers; application-level GCM through
-     * this row is outside the claim (README, audit page 03). AES-CBC
-     * below stays without fips=yes. */
+    /* A GCM row's fips=yes covers encryption under a TLS record nonce or a
+     * nonce the module generated, the approved mechanisms of SP 2.7. The
+     * row cannot tell a TLS caller's nonce from an application's, so
+     * AES-128 and AES-256 encryption under an application's own nonce is
+     * outside the claim (README, audit page 03). No TLS suite uses AES-192:
+     * a caller's nonce is refused there. */
     {"AES-256-GCM:id-aes256-GCM:2.16.840.1.101.3.4.1.46", "provider=gofips,fips=yes", gofips_cipher_dispatch,
-     "AES-256-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; TLS 1.3 and TLS 1.2 GCM IV mechanisms, SP 2.7; for TLS record protection)"},
+     "AES-256-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under TLS record nonces, or nonces generated by the module, SP 2.7)"},
+    {"AES-192-GCM:id-aes192-GCM:2.16.840.1.101.3.4.1.26", "provider=gofips,fips=yes", gofips_cipher192_dispatch,
+     "AES-192-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under nonces generated by the module, SP 2.7)"},
     {"AES-128-GCM:id-aes128-GCM:2.16.840.1.101.3.4.1.6", "provider=gofips,fips=yes", gofips_cipher128_dispatch,
-     "AES-128-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; TLS 1.3 and TLS 1.2 GCM IV mechanisms, SP 2.7; for TLS record protection)"},
-    {"AES-256-CBC:AES256:2.16.840.1.101.3.4.1.42", "provider=gofips", gofips_cbc_dispatch,
-     "AES-256-CBC (Go Cryptographic Module v1.0.0, CMVP #5247; PKCS#7; OpenSSL's TLS session tickets)"},
-    {"AES-128-CBC:AES128:2.16.840.1.101.3.4.1.2", "provider=gofips", gofips_cbc128_dispatch,
-     "AES-128-CBC (Go Cryptographic Module v1.0.0, CMVP #5247; PKCS#7; Node's TLS session tickets)"},
+     "AES-128-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under TLS record nonces, or nonces generated by the module, SP 2.7)"},
+    {"AES-256-CBC:AES256:2.16.840.1.101.3.4.1.42", "provider=gofips,fips=yes", gofips_cbc256_dispatch,
+     "AES-256-CBC (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"AES-192-CBC:AES192:2.16.840.1.101.3.4.1.22", "provider=gofips,fips=yes", gofips_cbc192_dispatch,
+     "AES-192-CBC (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"AES-128-CBC:AES128:2.16.840.1.101.3.4.1.2", "provider=gofips,fips=yes", gofips_cbc128_dispatch,
+     "AES-128-CBC (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"AES-256-CTR", "provider=gofips,fips=yes", gofips_ctr256_dispatch,
+     "AES-256-CTR (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"AES-192-CTR", "provider=gofips,fips=yes", gofips_ctr192_dispatch,
+     "AES-192-CTR (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"AES-128-CTR", "provider=gofips,fips=yes", gofips_ctr128_dispatch,
+     "AES-128-CTR (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
 };
 

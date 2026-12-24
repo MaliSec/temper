@@ -1,8 +1,8 @@
 # Python FIPS runtime base image
 
 The `python` image with the gofips OpenSSL provider. `hashlib`, `hmac` and
-`ssl` run in the Go Cryptographic Module (CMVP #5247), except SHA-1 and the
-AES-CBC that encrypts TLS session tickets (see below). The default and
+`ssl` run in the Go Cryptographic Module (CMVP #5247), except SHA-1 (see
+below). The default and
 legacy OpenSSL providers are not loaded, so an operation gofips does not
 serve fails instead of falling back.
 
@@ -41,8 +41,8 @@ implementations) are outside it too.
 
 | Area | Algorithms |
 |---|---|
-| `hashlib` | `sha256`, `sha384`, `sha512`, `sha3_224/256/384/512`, `shake_128`, `shake_256` |
-| `hmac` | `hmac.new`, `hmac.digest`: SHA-2 or SHA-3 hash, keys of 112 bits or more |
+| `hashlib` | `sha224`, `sha256`, `sha384`, `sha512`, `sha512_224`, `sha512_256`, `sha3_224/256/384/512`, `shake_128`, `shake_256` |
+| `hmac` | `hmac.new`, `hmac.digest`: SHA-256, SHA-384, SHA-512 or a SHA-3 hash, keys of 112 bits or more |
 | `hashlib.pbkdf2_hmac` | salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3 |
 | `ssl` | TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret; see below |
 
@@ -54,7 +54,7 @@ Python image; they do not go through OpenSSL and are outside the claim.
 
 These raise `ValueError`:
 
-- `md5`, `md4`, `ripemd160`, `sha224`, `sha512_256`, `blake2b`, `blake2s`.
+- `md5`, `md4`, `ripemd160`, `blake2b`, `blake2s`.
 - `pbkdf2_hmac` with a short salt or key, or with `sha1`.
 - HMAC with a key under 112 bits, or with `sha1` or `md5`.
 - HMAC with a `digestmod` that is neither a hash name nor a callable

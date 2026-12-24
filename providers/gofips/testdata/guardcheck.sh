@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# guardcheck.sh - classify every export wired in dispatch.c:
+# guardcheck.sh - classify every export wired in the C files:
 #   - opGuard-wrapped: returns C.int and its first body line delegates to
 #     opGuard (a panic becomes a refusal);
 #   - pointer/handle/void: returns a pointer, a C.uint64_t handle or
@@ -105,16 +105,16 @@ fi
 
 REPO="${1:?repo root}"
 SRC="$REPO/providers/gofips"
-wired=$(grep -oE '\(OSSL_FUNC\)(gofips_[a-z0-9_]+)' "$SRC/dispatch.c" | sed 's/(OSSL_FUNC)//' | sort -u)
+wired=$(cat "$SRC"/*.c | grep -oE '\(OSSL_FUNC\)(gofips_[a-z0-9_]+)' | sed 's/(OSSL_FUNC)//' | sort -u)
 total=0; guarded=0; ptrclass=0; missing=0; cimpl=0; unguarded=0
 for fn in $wired; do
   total=$((total+1))
   # extern lines declare Go-implemented exports; any other
   # `type name(` line in dispatch.c is a C definition. --selftest pins
   # both shapes.
-  if grep -qE "^extern [A-Za-z_][A-Za-z0-9_ ()*]*\**$fn\(" "$SRC/dispatch.c"; then
+  if grep -qhE "^extern [A-Za-z_][A-Za-z0-9_ ()*]*\**$fn\(" "$SRC"/*.c; then
     : # an extern declaration: the implementation is in Go
-  elif grep -qE "^(static )?[A-Za-z_][A-Za-z0-9_ ()*]*\**$fn\(" "$SRC/dispatch.c"; then
+  elif grep -qhE "^(static )?[A-Za-z_][A-Za-z0-9_ ()*]*\**$fn\(" "$SRC"/*.c; then
     cimpl=$((cimpl+1))
     continue
   fi

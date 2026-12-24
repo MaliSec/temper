@@ -95,7 +95,7 @@ step "Build provider variants (soname-agnostic: no libcrypto DT_NEEDED)"
   go build -tags gofips_debug -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/temperfips.so" .
   # poisoned variant: first SHA-256 output byte flipped
   POISON_SRC="$(mktemp -d /tmp/gofips-poison-XXXXXX)"
-  cp "$PROV"/*.go "$PROV/dispatch.c" "$PROV/dispatch_abi_compat.h" "$PROV/go.mod" "$POISON_SRC/"
+  cp "$PROV"/*.go "$PROV"/*.c "$PROV"/*.h "$PROV/go.mod" "$POISON_SRC/"
   rm -f "$POISON_SRC"/*_test.go
   python3 - "$POISON_SRC/provider.go" <<'PYEOF'
 import sys

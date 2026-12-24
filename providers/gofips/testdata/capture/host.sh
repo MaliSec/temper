@@ -26,7 +26,7 @@ cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldf
 sha256sum /tmp/modematrix/gofips.so | cut -d' ' -f1 > $O/artifact.sha256
 date -u +%Y-%m-%dT%H:%M:%SZ > $O/date.txt
 
-for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 rsa_sign tls12; do
+for b in differential_repro guardtest regtest tls13_handshake provider_acceptance tls_tcp_handshake sha3_pbkdf2 rsa_p384 rsa_sign tls12 aes_sha2 approved_coverage; do
   cc -o /tmp/$b $T/$b.c $OSSL -lpthread -ldl || { echo "compile failed: $b"; exit 1; }
 done
 
@@ -78,6 +78,19 @@ for mode in on only; do
   echo "== GODEBUG=fips140=$mode"
   GODEBUG=fips140=$mode /tmp/tls12 /tmp/modematrix 2>&1 || failed "tls12 fips140=$mode"
 done > $O/tls12-run.body
+
+say "AES modes, GCM nonces, SHA-2 and the approved-algorithm table (E-47)"
+{
+  for mode in on only; do
+    echo "== aes_sha2, GODEBUG=fips140=$mode"
+    GODEBUG=fips140=$mode /tmp/aes_sha2 /tmp/modematrix 2>&1 || failed "aes_sha2 fips140=$mode"
+    echo; echo "== go test -run '^TestAES' -v ., GODEBUG=fips140=$mode"
+    ( cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
+      -run '^TestAES' -v . 2>&1 | grep -vE '^=== RUN' | strip_times ) || failed "go test AES fips140=$mode"
+  done
+  echo; echo "== approved_coverage"
+  GODEBUG=fips140=on /tmp/approved_coverage /tmp/modematrix $T/approved-algorithms.txt 2>&1 || failed approved_coverage
+} > $O/aes-sha2-run.body
 
 say "mode matrix (E-33)"
 bash $T/mode-matrix.sh > $O/mode-matrix-run.body 2>&1 || failed mode-matrix

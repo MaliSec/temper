@@ -1,16 +1,22 @@
-cipher-128: 4 exports
-  gofips_cipher128_dupctx
-  gofips_cipher128_freectx
+cipher-128: 2 exports
   gofips_cipher128_get_params
   gofips_cipher128_newctx
-cipher-cbc: 6 exports
-  gofips_cbc128_get_params
-  gofips_cbc128_newctx
-  gofips_cbc_dupctx
-  gofips_cbc_freectx
-  gofips_cbc_get_params
-  gofips_cbc_newctx
-cipher-gcm256: 14 exports
+cipher-cbc-ctr: 12 exports
+  gofips_aesmode_cipher
+  gofips_aesmode_decrypt_init
+  gofips_aesmode_dupctx
+  gofips_aesmode_encrypt_init
+  gofips_aesmode_final
+  gofips_aesmode_freectx
+  gofips_aesmode_get_ctx_params
+  gofips_aesmode_gettable_ctx_params
+  gofips_aesmode_gettable_params
+  gofips_aesmode_set_ctx_params
+  gofips_aesmode_settable_ctx_params
+  gofips_aesmode_update
+cipher-gcm256: 16 exports
+  gofips_cipher192_get_params
+  gofips_cipher192_newctx
   gofips_cipher_cipher
   gofips_cipher_decrypt_init
   gofips_cipher_dupctx
@@ -36,6 +42,12 @@ digest-sha1: 10 exports
   gofips_digest1_newctx
   gofips_digest1_settable_ctx_params
   gofips_digest1_update
+digest-sha2-short: 5 exports
+  gofips_sha2short_dupctx
+  gofips_sha2short_final
+  gofips_sha2short_freectx
+  gofips_sha2short_init
+  gofips_sha2short_update
 digest-sha256: 10 exports
   gofips_digest_dupctx
   gofips_digest_final

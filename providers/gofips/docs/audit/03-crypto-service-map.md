@@ -4,7 +4,7 @@ last_updated: 2026-12-23
 
 # 03 Cryptographic service map
 
-Each row is a dispatch table entry in `providers/gofips/dispatch.c`
+Each row is an entry in the algorithm tables of `providers/gofips/dispatch.c`
 (E-24). Each operation forwards to Go's standard library: in a
 `GOFIPS140=v1.0.0` build with `GODEBUG=fips140=on`, inside the Go
 module. The third column cites the approved service (SP Table 12) or
@@ -15,21 +15,26 @@ not a service row (page 01). RAND: page 11.
 ## Approved-mode operations
 
 Each row names the CMVP #5247 service executed in approved mode.
-Fetch property contract (measured): digests and AES-GCM carry
-`fips=yes`; AES-CBC and RAND rows are registered `provider=gofips`
-without `fips=yes`, so a `fips=yes` fetch of AES-CBC or CTR-DRBG
-fails closed (served via `provider=gofips` or a NULL query, never a
-non-gofips provider). Being fetchable does not make a row an approved
-service; the citation is the Go implementation's. AES-GCM and SHA-1
-have their own sections below.
+Every row carries `fips=yes` except SHA-1, which has its own section, as
+does AES-GCM. A consumer can therefore set `fips=yes` as its default
+property query (E-47). Being fetchable does not make a row an approved
+service; the citation is the Go implementation's.
+
+`testdata/approved-algorithms.txt` lists every algorithm in SP Table 6 and
+says how gofips serves it or why it does not. CI fails when the list and
+the provider disagree (E-47).
 
 | Provider algorithm | Go implementation | CMVP #5247 service or algorithm | Evidence |
 |---|---|---|---|
 | SHA2-256 | crypto/sha256 | Message Digest; SHA2-256 (A6650, A8668) | E-01, E-03 |
+| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). Digests only: HMAC, the KDFs and signatures refuse them. | E-47 |
 | SHA2-384 | crypto/sha512 (384) | Message Digest; SHA2-384 | E-03 |
 | SHA2-512 | crypto/sha512 | Message Digest; SHA2-512 | E-03 |
 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 | crypto/sha3 | Message Digest; SHA3, FIPS 202 (A6650, A8668) | E-39 |
 | SHAKE-128, SHAKE-256 | crypto/sha3 | Extendable-Output Function; SHAKE, FIPS 202 (A6650, A8668). The caller must set the output length; there is no default. | E-39 |
+| AES-128/192/256-CBC | crypto/cipher `NewCBCEncrypter`, `NewCBCDecrypter` over crypto/aes: for the module's AES, both run the module's own CBC (`crypto/internal/fips140/aes`) | Encryption and decryption; AES-CBC, SP 800-38A (A6650, A8668). PKCS#7 padding, on by default as in OpenSSL, is the adapter's. OpenSSL and Node encrypt TLS session tickets with it. | E-20, E-47 |
+| AES-128/192/256-CTR | crypto/cipher `NewCTR` over crypto/aes: the module's own CTR | Encryption and decryption; AES-CTR, SP 800-38A (A6650, A8668). The caller must not repeat a counter block under a key. | E-47 |
+| CTR-DRBG | crypto/rand | Random Number Generation; Counter DRBG, SP 800-90A (page 11) | E-10, E-47 |
 | HMAC | crypto/hmac | Message Authentication; HMAC-SHA2 and HMAC-SHA3, FIPS 198-1 (A6650, A8668); 112-bit key floor | E-03, E-39 |
 | HMAC keymgmt and signature | crypto/hmac | The same HMAC, reached as an `EVP_PKEY` and `EVP_DigestSign`: the form libssl uses for the TLS 1.3 PSK binder in session resumption. Same digests and key floor; sign only, input up to 1 MiB. | E-20 |
 | HKDF | crypto/hkdf (module fips140/hkdf) | KDA HKDF SP 800-56Cr1 with SHA-2 or SHA-3 (A6650, A8668) | E-03, E-39 |
@@ -43,8 +48,26 @@ have their own sections below.
 
 ## AES-GCM
 
-Served through the module's TLS 1.3 and TLS 1.2 GCM services, labelled
-fips=yes, for TLS record protection only. TLS 1.2: see "TLS 1.2" below.
+| Use | Module service | Evidence |
+|---|---|---|
+| TLS 1.3 records, 128 and 256-bit keys | `NewGCMForTLS13` (below) | E-37 |
+| TLS 1.2 records, 128 and 256-bit keys | `NewGCMForTLS12` (see "TLS 1.2") | E-42 |
+| Encryption with no IV set, 128, 192 and 256-bit keys | `SealWithRandomNonce`, through `cipher.NewGCMWithRandomNonce` (`gcm_general.go`): the module draws the nonce from its DRBG (SP 2.7, IG C.H Scenario 2) | E-47 |
+| Decryption, any 96-bit nonce, 128, 192 and 256-bit keys | `GCM.Open`; and AES-CTR for data that arrives before the tag | E-37, E-47 |
+
+Encryption under generated nonces: the caller reads the nonce with
+`EVP_CIPHER_CTX_get_updated_iv`, as with the default provider, and the
+`iv-generated` parameter reports 1. A key takes one kind of nonce: once a
+context has sealed under generated nonces, it and its copies refuse a
+caller's, and the reverse. The 2^32 limit on messages per key (SP 800-38D
+section 8.3) is counted per context and its copies; a caller that loads one
+key into many contexts keeps count itself.
+
+Decryption with the tag set after the data: the plaintext is released at
+each update, before the tag is checked, as with every OpenSSL provider, and
+final verifies the tag over the whole message with `GCM.Open`. The caller
+must discard the plaintext if final fails. With the tag set first, nothing
+is released until the tag verifies.
 
 ### Served through the module's TLS 1.3 GCM service
 
@@ -97,7 +120,6 @@ and is listed as a limitation (page 09).
 | Provider algorithm | Go implementation | Status | Evidence |
 |---|---|---|---|
 | SHA-1 | crypto/sha1, outside the Go Cryptographic Module (the module has no SHA-1) | Registered `fips=no`; description says "NOT approved" and cites no certificate. For non-security uses applications cannot avoid (WebSocket handshakes, ETags). A `fips=yes` fetch fails. Not accepted by HMAC, HKDF or ECDSA. Under `GODEBUG=fips140=only` Go refuses it and the provider fails cleanly at init. | E-01, E-14 |
-| AES-256-CBC, AES-128-CBC | stdlib CBC over the module's AES block primitive | Registered without `fips=yes`. Encrypts TLS session tickets: OpenSSL's ticket callback uses AES-256-CBC, Node's AES-128-CBC. AES-CBC is SP 800-38A (A6650, A8668). | E-18, E-20 |
 
 ## Composite operations
 
@@ -122,8 +144,10 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 |---|---|---|---|
 | GCM nonce reuse within a key instance | Refused | The module's record counter must strictly increase: the same nonce again, an earlier nonce, or a nonce with a different fixed prefix is refused. A copied ctx shares the instance; re-keying a ctx with the same key keeps it. | E-30 (T10, T11), E-31, E-37 |
 | Streaming GCM encrypt (multi-update data) | Refused | Go seals a whole message in one call; per-update sealing would reuse the keystream | E-30 (T1) |
-| GCM decrypt with the tag set after the data | Refused at final, nothing written | Go releases plaintext only after verifying the tag, and EVP gives the GCM final call no output space. Set the tag before the data (the TLS record order; Node `setAuthTag` before `update`). | E-30 (T2) |
-| GCM tag shorter than 96 bits, or a truncated tag for decryption | Refused | SP 5247 Table 6 tag lengths are 96 to 128 bits; the module's TLS 1.3 GCM verifies full 16-byte tags only | E-39 |
+| AES-192-GCM encryption under a caller's nonce | Refused | No TLS suite uses AES-192, so no approved IV mechanism covers it | E-47 |
+| GCM decrypt in several updates with the tag set first | Refused | The plaintext is released after the tag verifies, which needs the whole message. Set the tag after the data to decrypt in pieces | E-47 |
+| GCM tag shorter than 96 bits | Refused | SP 5247 Table 6 tag lengths are 96 to 128 bits. Under `GODEBUG=fips140=only`, Go verifies 128-bit tags only | E-39, E-47 |
+| AES-ECB | Refused at fetch | The module runs it, but reports it as not approved | E-47 |
 | HKDF or TLS13-KDF with an unknown mode | Refused | Modes are EXTRACT_AND_EXPAND, EXTRACT_ONLY, EXPAND_ONLY (names or 0-2), as the default provider | E-39 |
 | RSA encryption, decryption, key encapsulation, key generation; TLS 1.2 RSA key exchange | Refused | No entry points: RSA keys are for signatures only | E-40, E-42, E-46 |
 | RSA key with a modulus under 2048 bits or of odd length, or e of 2^16 or less | Private key refused at import, public key at verification | The module marks these keys non-approved | E-40, E-46 |
@@ -142,7 +166,6 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 | TLS 1.2 CBC suites | Refused when the record layer is set up | TLS CBC record mode (MAC-then-encrypt) is not served | E-42 |
 | TLS 1.2 without the extended master secret | Refused at the master secret | RFC 7627 required | E-42 |
 | MD5 | Refused. OpenSSL 4: not registered, so a fetch fails. OpenSSL 3: a refused row is registered, so a fetch resolves to gofips and every use fails, as Wolfi's OpenSSL 3.6 base would otherwise serve MD5 (page 06) | Positive control proves the default would serve it | E-05, E-06, E-45 |
-| SHA-224, SHA-512/224, SHA-512/256 | Refused at fetch | Not registered | E-24 |
 | HMAC signature over more than 1 MiB, with a key under 112 bits or a SHA-1 digest | Refused | The signature buffers its input (EVP_DigestSignFinal duplicates the context); the key and digest rules are the HMAC MAC's | E-42 |
 | SHAKE with no output length | Refused at final | FIPS 202 has no default output length | E-39 |
 | PBKDF2 with a salt under 128 bits, a key under 112 bits, HMAC-SHA-1, no digest, or iterations of 0 or less | Refused | Outside SP 800-132's approved conditions (SP Table 8) | E-39 |

@@ -107,6 +107,19 @@ int main(int argc, char **argv) {
                                                         EVP_EncryptUpdate(cc, ct, &l, ct, 64));
     EVP_CIPHER_CTX_free(cc);
     EVP_CIPHER_free(ci);
+    const char *modes[] = {"AES-256-CBC", "AES-256-CTR"};
+    for (int i = 0; i < 2; i++) {
+        ci = EVP_CIPHER_fetch(G, modes[i], NULL);
+        cc = EVP_CIPHER_CTX_new();
+        unsigned char iv16[16] = {0};
+        PROBE("cbc/ctr update before the key", EVP_EncryptInit_ex(cc, ci, NULL, NULL, NULL) && EVP_EncryptUpdate(cc, ct, &l, iv16, 16));
+        PROBE("cbc/ctr final before the key", EVP_EncryptFinal_ex(cc, ct, &l));
+        PROBE("cbc/ctr update nil-in nonnil-len", EVP_EncryptInit_ex(cc, NULL, NULL, key32, iv16) && EVP_EncryptUpdate(cc, ct, &l, NULL, 4));
+        PROBE("cbc/ctr final nil out", EVP_EncryptFinal_ex(cc, NULL, &l));
+        PROBE("cbc/ctr set padding", EVP_CIPHER_CTX_set_padding(cc, 0));
+        EVP_CIPHER_CTX_free(cc);
+        EVP_CIPHER_free(ci);
+    }
 
     /* ---- keymgmt family ---- */
     EVP_PKEY_CTX *pc = EVP_PKEY_CTX_new_from_name(G, "EC", NULL);

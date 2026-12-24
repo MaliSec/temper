@@ -29,8 +29,8 @@ last_updated: 2026-12-23
   only; under `fips140=only` Go refuses it.
 - Secrets used as HMAC keys must be at least 14 bytes (the 112-bit
   floor); a shorter key is refused.
-- GCM callers other than TLS: one data update per message on encrypt, and
-  the tag set before the data on decrypt (page 03).
+- GCM callers other than TLS: encrypt each message in one data update with
+  no IV set, and read the generated nonce back (page 03).
 
 ## Deployment checklist
 

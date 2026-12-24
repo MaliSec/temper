@@ -558,22 +558,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/x86_64/temper-gofips-0.1.0-r3.apk",
-        "version": "0.1.0-r3",
+        "url": "packages/x86_64/temper-gofips-0.1.0-r4.apk",
+        "version": "0.1.0-r4",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-644",
-          "checksum": "sha1-/xWfQDfYEUTJsvg/Q64k+MfNz6w="
+          "range": "bytes=0-645",
+          "checksum": "sha1-0mJL5ZE3+tBxg3deKdokClYQih0="
         },
         "control": {
-          "range": "bytes=645-2405",
-          "checksum": "sha1-u/8Z/4HhuN/e4y+zxaiICVzeOJk="
+          "range": "bytes=646-2405",
+          "checksum": "sha1-wkHkMe3+P+RZOG0fvBV77OUn3so="
         },
         "data": {
-          "range": "bytes=2406-3095584",
-          "checksum": "sha256-zXG+nS6s7xgLl/fjZMm47qRbyY8lhCtor4MKouvbiso="
+          "range": "bytes=2406-3144660",
+          "checksum": "sha256-s0FIvdVIFiKRcsOrMwtZJCfQoy/lRp7j2Or+FPon4r8="
         },
-        "checksum": "Q1u/8Z/4HhuN/e4y+zxaiICVzeOJk="
+        "checksum": "Q1wkHkMe3+P+RZOG0fvBV77OUn3so="
       },
       {
         "name": "temper-node-fips",
@@ -1128,22 +1128,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/aarch64/temper-gofips-0.1.0-r3.apk",
-        "version": "0.1.0-r3",
+        "url": "packages/aarch64/temper-gofips-0.1.0-r4.apk",
+        "version": "0.1.0-r4",
         "architecture": "aarch64",
         "signature": {
           "range": "bytes=0-645",
-          "checksum": "sha1-a0224X78cfSfYj+bhyB7zMQssj8="
+          "checksum": "sha1-y6lpDLFuYv85uIL+8+V+XFMjgu0="
         },
         "control": {
           "range": "bytes=646-2414",
-          "checksum": "sha1-mQOW19fa9seWa+m88fbNJt7sUaY="
+          "checksum": "sha1-pberBlg0opUx64RPp7TSMMkBhgI="
         },
         "data": {
-          "range": "bytes=2415-2831349",
-          "checksum": "sha256-EIvAZe3VADsSWD65EaLb6MJDjmHzdNJ7aCmPrWZyp2A="
+          "range": "bytes=2415-2881853",
+          "checksum": "sha256-pLdOv2qAmCjmw0Opirlu6LqRhTdEVwPAIO/S2JyKzy8="
         },
-        "checksum": "Q1mQOW19fa9seWa+m88fbNJt7sUaY="
+        "checksum": "Q1pberBlg0opUx64RPp7TSMMkBhgI="
       },
       {
         "name": "temper-node-fips",

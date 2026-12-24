@@ -1,0 +1,61 @@
+# Every algorithm in SP 5247 Table 6 (certificates A6650 and A8668), and how
+# gofips serves it. approved_coverage.c checks this file against the
+# provider: a "yes" row must be fetchable with fips=yes under each name, a
+# "no" row must not be, and nothing may be fetchable with fips=yes that no
+# row names. Parameters a name cannot express (key sizes, curves, hashes)
+# are in the note and are tested by the suite for that algorithm.
+#
+# algorithm | served | operation:name, ... | note
+AES-CBC | yes | cipher:AES-128-CBC, cipher:AES-192-CBC, cipher:AES-256-CBC |
+AES-CMAC | no | mac:CMAC | no entry point
+AES-CTR | yes | cipher:AES-128-CTR, cipher:AES-192-CTR, cipher:AES-256-CTR |
+AES-GCM | yes | cipher:AES-128-GCM, cipher:AES-192-GCM, cipher:AES-256-GCM | encryption: TLS record nonces (128, 256) or generated nonces
+Counter DRBG | yes | rand:CTR-DRBG | AES-256 only
+cSHAKE-128 | no | digest:CSHAKE-128 | no entry point
+cSHAKE-256 | no | digest:CSHAKE-256 | no entry point
+Deterministic ECDSA SigGen | no | | no entry point: nonce-type 1 is refused
+ECDSA KeyGen | yes | keymgmt:EC | P-256, P-384
+ECDSA KeyVer | yes | keymgmt:EC | P-256, P-384, at import
+ECDSA SigGen | yes | signature:ECDSA | P-256, P-384 with SHA-256, SHA-384, SHA-512
+ECDSA SigVer | yes | signature:ECDSA | as SigGen
+EDDSA KeyGen | no | keymgmt:ED25519 | no entry point
+EDDSA KeyVer | no | keymgmt:ED25519 | no entry point
+EDDSA SigGen | no | signature:ED25519, signature:ED25519ph | no entry point
+EDDSA SigVer | no | signature:ED25519, signature:ED25519ph | no entry point
+HMAC DRBG | no | rand:HMAC-DRBG | internal to the module's ECDSA
+HMAC-SHA2-224 | no | | no entry point: HMAC refuses this digest
+HMAC-SHA2-256 | yes | mac:HMAC, keymgmt:HMAC, signature:HMAC |
+HMAC-SHA2-384 | yes | mac:HMAC |
+HMAC-SHA2-512 | yes | mac:HMAC |
+HMAC-SHA2-512/224 | no | | no entry point: HMAC refuses this digest
+HMAC-SHA2-512/256 | no | | no entry point: HMAC refuses this digest
+HMAC-SHA3-224 | yes | mac:HMAC |
+HMAC-SHA3-256 | yes | mac:HMAC |
+HMAC-SHA3-384 | yes | mac:HMAC |
+HMAC-SHA3-512 | yes | mac:HMAC |
+KAS-ECC-SSC | yes | keyexch:ECDH | P-256, P-384
+KDA HKDF | yes | kdf:HKDF |
+KDA OneStepNoCounter | no | kdf:SSKDF | internal to the module
+KDF SP800-108 | no | kdf:KBKDF | no entry point
+KDF SSH | no | kdf:SSHKDF | no entry point
+KTS-IFC | no | asymcipher:RSA | no entry point
+ML-KEM EncapDecap | no | kem:ML-KEM-768, kem:ML-KEM-1024 | no entry point
+ML-KEM KeyGen | no | keymgmt:ML-KEM-768, keymgmt:ML-KEM-1024 | no entry point
+PBKDF | yes | kdf:PBKDF2 |
+RSA KeyGen | no | | no entry point: key generation is refused
+RSA SigGen | yes | signature:RSA, keymgmt:RSA, keymgmt:RSA-PSS | 2048, 3072, 4096 bits
+RSA SigVer | yes | signature:RSA |
+SHA2-224 | yes | digest:SHA2-224 |
+SHA2-256 | yes | digest:SHA2-256 |
+SHA2-384 | yes | digest:SHA2-384 |
+SHA2-512 | yes | digest:SHA2-512 |
+SHA2-512/224 | yes | digest:SHA2-512/224 |
+SHA2-512/256 | yes | digest:SHA2-512/256 |
+SHA3-224 | yes | digest:SHA3-224 |
+SHA3-256 | yes | digest:SHA3-256 |
+SHA3-384 | yes | digest:SHA3-384 |
+SHA3-512 | yes | digest:SHA3-512 |
+SHAKE-128 | yes | digest:SHAKE-128 |
+SHAKE-256 | yes | digest:SHAKE-256 |
+TLS v1.2 KDF | yes | kdf:TLS1-PRF | extended master secret only
+TLS v1.3 KDF | yes | kdf:TLS13-KDF | the module's HKDF with label framing outside it

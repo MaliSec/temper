@@ -49,9 +49,10 @@ type tls13GCM struct {
 	key     []byte      // held only until the first record fixes the mask
 	aead    cipher.AEAD // the module's TLS 1.3 GCM, built on first use
 	mask    [tls13NonceSize]byte
-	next    uint64 // lowest sequence number still acceptable for Seal
-	broken  bool   // a panic escaped the module call: refuse everything after
-	retired bool   // the key moved to TLS 1.2 record mode: refuse TLS 1.3 records
+	next    uint64     // lowest sequence number still acceptable for Seal
+	broken  bool       // a panic escaped the module call: refuse everything after
+	retired bool       // the key moved to TLS 1.2 records or generated nonces: refuse TLS 1.3 records
+	random  *randomGCM // generated nonces (gcm_general.go)
 }
 
 func newTLS13GCM(key []byte) *tls13GCM {
@@ -75,26 +76,17 @@ func (t *tls13GCM) bind(nonce []byte) {
 	t.key = nil
 }
 
-// used reports whether a record was sealed or opened under this key.
-func (t *tls13GCM) used() bool {
+// retire moves the key to TLS 1.2 records and refuses TLS 1.3 ones from then
+// on. It fails if the key already served a record or moved elsewhere: one key
+// takes one kind of nonce, in every copy of a ctx.
+func (t *tls13GCM) retire() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.aead != nil
-}
-
-// isRetired reports whether the key moved to TLS 1.2 record mode.
-func (t *tls13GCM) isRetired() bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.retired
-}
-
-// retire stops TLS 1.3 records under this key: one key serves one record
-// mode, so a TLS 1.2 nonce can never repeat a TLS 1.3 one.
-func (t *tls13GCM) retire() {
-	withLock(&t.mu, func() {
-		t.retired = true
-	})
+	if t.aead != nil || t.retired {
+		return false
+	}
+	t.retired = true
+	return true
 }
 
 // seq recovers the 8-byte record sequence number from a full nonce. The

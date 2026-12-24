@@ -3,7 +3,7 @@
 The `node` image with the gofips OpenSSL provider. The cryptographic
 operations `node:crypto`, WebCrypto and `node:tls` perform through
 OpenSSL's EVP interface run in the Go Cryptographic Module (CMVP #5247),
-except SHA-1 and AES-CBC (see "Served"); the few Node APIs that would
+except SHA-1 (see "Served"); the few Node APIs that would
 compute outside it throw (see "APIs that bypass the provider"). The
 default and legacy OpenSSL providers are not loaded, so an operation gofips
 does not serve fails instead of falling back.
@@ -33,20 +33,20 @@ Changing either one, or loading another provider (including with
 
 | Area | Algorithms |
 |---|---|
-| Hashes | SHA-256, SHA-384, SHA-512, SHA3-224/256/384/512, SHAKE128, SHAKE256 |
-| MACs | HMAC with a SHA-2 or SHA-3 hash (keys of 112 bits or more) |
+| Hashes | SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, SHA-512/256, SHA3-224/256/384/512, SHAKE128, SHAKE256 |
+| MACs | HMAC with SHA-256, SHA-384, SHA-512 or a SHA-3 hash (keys of 112 bits or more) |
 | Key derivation | HKDF (see "APIs that bypass the provider"), PBKDF2 (salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3) |
 | Elliptic curve | P-256 and P-384: key generation, ECDH, ECDSA sign and verify (SHA-256, SHA-384, SHA-512) |
 | RSA | Signatures only: sign and verify, PKCS#1 v1.5 and PSS, SHA-256/384/512; signing with keys of 2048, 3072 or 4096 bits, verification with keys of 2048 bits or more |
-| Ciphers | AES-128-GCM, AES-256-GCM; AES-128-CBC, AES-256-CBC (outside the claim: registered without `fips=yes`) |
+| Ciphers | AES-CBC and AES-CTR with 128, 192 and 256-bit keys; AES-128-GCM and AES-256-GCM; AES-192-GCM decryption |
 | Random | `crypto.randomBytes`, `crypto.randomUUID`, WebCrypto `getRandomValues` |
 | TLS | TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret; see below |
 
 SHA-1 is served for non-security uses (WebSocket handshakes, ETags) and is
 not approved. AES-GCM is approved for TLS records; application use of
-`createCipheriv('aes-256-gcm')` works but is outside the claim, and its nonce
-check is per cipher object, not per key. AES-256-CBC and AES-128-CBC
-encrypt TLS session tickets and are outside the claim.
+`createCipheriv('aes-256-gcm')` works but is outside the claim, because the
+application chooses the nonce, and its nonce check is per cipher object, not
+per key. For application data, AES-CBC or AES-CTR with an HMAC is inside it.
 
 ## APIs that bypass the provider
 
@@ -98,7 +98,7 @@ the HMAC key.
 
 These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
 
-- MD5, MD4, RIPEMD-160, SHA-224, SHA-512/256, BLAKE2.
+- MD5, MD4, RIPEMD-160, BLAKE2.
 - RSA encryption, decryption and key generation.
 - RSA signing or verification with SHA-1, a key under 2048 bits or a public
   exponent below 65537, or PSS with a salt longer than the hash (all
@@ -108,7 +108,7 @@ These fail with an error such as `ERR_OSSL_EVP_UNSUPPORTED`:
   `saltLength`, PSS signing uses the hash length, not Node's documented
   maximum length.
 - Ed25519, X25519, P-521.
-- ChaCha20-Poly1305, AES-CTR, scrypt.
+- ChaCha20-Poly1305, AES-ECB, AES-192-GCM encryption, scrypt.
 - PBKDF2 with a short salt or key, or with SHA-1; HMAC with a key under
   112 bits.
 - TLS 1.1 and below; TLS 1.2 CBC suites, and TLS 1.2 without the extended

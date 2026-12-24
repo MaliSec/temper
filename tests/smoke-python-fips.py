@@ -41,6 +41,10 @@ assert h.digest() == hmac.digest(b"k" * 32, b"abc", "sha3_256")
 assert h.hexdigest()[:16] == "e444577fc23e76dc"
 assert hashlib.pbkdf2_hmac("sha256", b"password", b"0123456789abcdef", 1000, 32).hex() == PBKDF2_SHA256
 
+# FIPS 180-4 "abc" examples.
+assert hashlib.sha224(b"abc").hexdigest() == "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
+assert hashlib.new("sha512_256", b"abc").hexdigest() == "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
+
 
 def refused(label, fn):
     try:
@@ -53,8 +57,6 @@ def refused(label, fn):
 refused("md5", lambda: hashlib.md5(b"abc"))
 refused("md4", lambda: hashlib.new("md4", b"abc"))
 refused("ripemd160", lambda: hashlib.new("ripemd160", b"abc"))
-refused("sha224", lambda: hashlib.sha224(b"abc"))
-refused("sha512_256", lambda: hashlib.new("sha512_256", b"abc"))
 refused("blake2b", lambda: hashlib.blake2b(b"abc"))
 refused("blake2s", lambda: hashlib.blake2s(b"abc"))
 # Python 3.14's built-in HMAC (_hmac) is removed: it would compute HMAC
