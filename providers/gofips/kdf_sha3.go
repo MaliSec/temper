@@ -85,6 +85,7 @@ type sha3Ctx struct {
 	h       hash.Hash   // SHA-3
 	x       *sha3.SHAKE // SHAKE
 	xoflen  int         // SHAKE output length; 0 until set (no default, as in OpenSSL 4)
+	squeeze bool        // SHAKE output started with squeeze: no more input, no final
 }
 
 func (c *sha3Ctx) reset() {
@@ -138,7 +139,7 @@ func gofips_sha3_init(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 		if c == nil {
 			return 0
 		}
-		withLock(&c.mu, func() { c.reset(); c.xoflen = 0 })
+		withLock(&c.mu, func() { c.reset(); c.xoflen, c.squeeze = 0, false })
 		if params != nil && paramCount(params) > 0 {
 			return sha3SetCtxParams(c, params)
 		}
@@ -154,14 +155,18 @@ func gofips_sha3_update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
 			return 0
 		}
 		b := unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))
+		ok := C.int(1)
 		withLock(&c.mu, func() {
-			if c.xof {
+			switch {
+			case c.squeeze:
+				ok = 0
+			case c.xof:
 				_, _ = c.x.Write(b)
-			} else {
+			default:
 				_, _ = c.h.Write(b)
 			}
 		})
-		return 1
+		return ok
 	})
 }
 
@@ -175,8 +180,8 @@ func gofips_sha3_final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.si
 		var sum []byte
 		withLock(&c.mu, func() {
 			if c.xof {
-				if c.xoflen <= 0 {
-					return // no output length set: refuse, as OpenSSL 4 does
+				if c.xoflen <= 0 || c.squeeze {
+					return // no output length set (as OpenSSL 4), or already squeezing
 				}
 				sum = make([]byte, c.xoflen)
 				_, _ = c.x.Read(sum)
@@ -194,6 +199,26 @@ func gofips_sha3_final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.si
 	})
 }
 
+// gofips_shake_squeeze returns the next outsz bytes of SHAKE output.
+// OpenSSL's ML-KEM key decoder and encoder need it.
+//
+//export gofips_shake_squeeze
+func gofips_shake_squeeze(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
+	return opGuard(func() C.int {
+		c := regGetSha3(uint64(dctx))
+		if c == nil || !c.xof || outl == nil || (out == nil && outsz > 0) {
+			return 0
+		}
+		withLock(&c.mu, func() {
+			c.squeeze = true
+			_, _ = c.x.Read(unsafe.Slice((*byte)(unsafe.Pointer(out)), int(outsz)))
+		})
+		*outl = outsz
+		recordOp("digest")
+		return 1
+	})
+}
+
 //export gofips_sha3_dupctx
 func gofips_sha3_dupctx(src C.uint64_t) C.uint64_t {
 	return handleGuard(func() C.uint64_t {
@@ -203,7 +228,7 @@ func gofips_sha3_dupctx(src C.uint64_t) C.uint64_t {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		n := &sha3Ctx{variant: s.variant, xof: s.xof, xoflen: s.xoflen}
+		n := &sha3Ctx{variant: s.variant, xof: s.xof, xoflen: s.xoflen, squeeze: s.squeeze}
 		n.reset()
 		var state []byte
 		var err error

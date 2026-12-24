@@ -2,7 +2,7 @@ package main
 
 // tls.go, TLS-surface operations for the gofips provider: SHA-1/256/384/512,
 // HMAC, HKDF, TLS13-KDF, AES-GCM (non-streaming, see below), AES-128/256-CBC,
-// EC key management (P-256, P-384), ECDH key exchange, and ECDSA signatures.
+// EC key management, ECDH key exchange, and ECDSA signatures.
 // Approved operations route to the Go Cryptographic Module (CMVP #5247);
 // SHA-1 (fips=no) does not. GCM record protection goes through
 // gcm_tls13.go and tls12.go.
@@ -10,9 +10,10 @@ package main
 // Exclusive-routing design: unregistered algorithms fail closed (the
 // default provider is absent in the gofips-only config).
 //
-// SHA-3, SHAKE and PBKDF2 are in kdf_sha3.go, RSA verification in rsa.go.
-// Not registered (fetch fails closed): SHA-224, ChaCha20-Poly1305, RSA
-// signing and encryption, DH/FFDHE, DSA, ML-KEM.
+// SHA-3, SHAKE and PBKDF2 are in kdf_sha3.go, RSA in rsa.go, the EC curves
+// and ECDSA hashes in ec_curves.go, Ed25519 in ed25519.go, ML-KEM in mlkem.go.
+// Not registered (fetch fails closed): ChaCha20-Poly1305, X25519, DH/FFDHE,
+// DSA, ML-KEM-512.
 //   - AES-GCM is registered as a non-streaming one-shot implementation:
 //     exactly one data update per nonce; a second data update is
 //     refused and cipher_final fails closed.
@@ -28,7 +29,9 @@ package main
 //
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
-// extern const OSSL_PARAM gofips_sig_gettable_tbl[2];
+// #include "dispatch_abi_compat.h"
+// extern const OSSL_PARAM gofips_sig_gettable_tbl[5];
+// extern const OSSL_PARAM gofips_sig_settable_tbl[4];
 // extern const OSSL_PARAM gofips_ec_import_types[4];
 // extern const OSSL_PARAM gofips_ec_export_types[3];
 // extern const OSSL_PARAM gofips_ec_keymgmt_params[6];
@@ -39,9 +42,7 @@ import "C"
 
 import (
 	cryptoc "crypto"
-	"crypto/ecdh"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hkdf"
 	"crypto/hmac"
 	cryptorand "crypto/rand"
@@ -2307,7 +2308,7 @@ func cipherParams(params *C.OSSL_PARAM, keylen, ivlen uint64) C.int {
 	return C.int(ok)
 }
 
-// ---- EC key management (OSSL_OP_KEYMGMT, P-256 and P-384) ----
+// ---- EC key management (OSSL_OP_KEYMGMT; curves in ec_curves.go) ----
 
 type ecKey struct {
 	curve   *ecCurve // nil until known; cv() treats it as P-256
@@ -2315,38 +2316,6 @@ type ecKey struct {
 	pubX    []byte   // big-endian coordinates, curve size bytes
 	pubY    []byte
 	hasPriv bool
-}
-
-type ecCurve struct {
-	name    string  // OpenSSL group name
-	cname   *C.char // the same, for C callers
-	size    int     // scalar and coordinate length in bytes
-	ec      elliptic.Curve
-	ecdh    ecdh.Curve
-	maxSig  int // largest DER-encoded ECDSA signature
-	secBits int
-}
-
-var (
-	curveP256 = &ecCurve{"prime256v1", C.CString("prime256v1"), 32, elliptic.P256(), ecdh.P256(), 72, 128}
-	curveP384 = &ecCurve{"secp384r1", C.CString("secp384r1"), 48, elliptic.P384(), ecdh.P384(), 104, 192}
-)
-
-func curveByName(name string) *ecCurve {
-	switch name {
-	case "prime256v1", "P-256", "secp256r1":
-		return curveP256
-	case "secp384r1", "P-384":
-		return curveP384
-	}
-	return nil
-}
-
-func curveOf(c elliptic.Curve) *ecCurve {
-	if c == elliptic.P384() {
-		return curveP384
-	}
-	return curveP256
 }
 
 func (k *ecKey) cv() *ecCurve {
@@ -2371,12 +2340,7 @@ func (k *ecKey) point() []byte {
 func (k *ecKey) setPoint(b []byte) bool {
 	c := k.curve
 	if c == nil {
-		switch len(b) {
-		case 65:
-			c = curveP256
-		case 97:
-			c = curveP384
-		default:
+		if c = curveByPointLen(len(b)); c == nil {
 			return false
 		}
 	}
@@ -2495,7 +2459,7 @@ func keymgmtImport(keydata C.uint64_t, selection C.int, params *C.OSSL_PARAM) C.
 			var gn string
 			if getUtf8Param(p, &gn) {
 				if key.curve = curveByName(gn); key.curve == nil {
-					return 0 // fail closed: P-256 and P-384 only
+					return 0 // fail closed: not a curve in ec_curves.go
 				}
 			}
 		case C.OSSL_PKEY_PARAM_EC_FIELD_TYPE, C.OSSL_PKEY_PARAM_EC_P, C.OSSL_PKEY_PARAM_EC_A,
@@ -2521,7 +2485,7 @@ func keymgmtImport(keydata C.uint64_t, selection C.int, params *C.OSSL_PARAM) C.
 	}
 	// Orientation validation: every
 	// accepted import with a private scalar validates by arithmetic:
-	// the scalar is normalized to canonical 32-byte big-endian and must
+	// the scalar is normalized to canonical big-endian and must
 	// satisfy d*G == pub. Lengths other than 1..size bytes after
 	// normalization are refused (an unpadded BIGNUM with a leading zero
 	// arrives shorter and is padded to the curve size; anything longer is
@@ -2705,7 +2669,7 @@ func keymgmt_get_paramsOp(keydata C.uint64_t, params *C.OSSL_PARAM) C.int {
 				ok = 0
 			}
 		case C.OSSL_PKEY_PARAM_BITS:
-			if !setUint32(p, uint64(key.cv().size*8)) {
+			if !setUint32(p, uint64(key.cv().bits)) {
 				ok = 0
 			}
 		case C.OSSL_PKEY_PARAM_SECURITY_BITS:
@@ -3055,7 +3019,7 @@ func gofips_keymgmt_dup(keydata C.uint64_t, selection C.int) C.uint64_t {
 	})
 }
 
-// ---- ECDH key exchange (OSSL_OP_KEYEXCH, P-256 and P-384) ----
+// ---- ECDH key exchange (OSSL_OP_KEYEXCH; P-256, P-384 and P-521) ----
 
 type ecdhCtx struct {
 	mu   sync.Mutex
@@ -3087,7 +3051,7 @@ func keyexch_initOp(kctx C.uint64_t, provkey C.uint64_t, params *C.OSSL_PARAM) C
 	_ = params
 	ctx := regGetEcdh(uint64(kctx))
 	key := regGetEcKey(uint64(provkey))
-	if ctx == nil || key == nil {
+	if ctx == nil || key == nil || key.cv().ecdh == nil {
 		return 0
 	}
 	withLock(&ctx.mu, func() {
@@ -3227,13 +3191,14 @@ func gofips_keyexch_dupctx(kctx C.uint64_t) C.uint64_t {
 	})
 }
 
-// ---- ECDSA signatures (OSSL_OP_SIGNATURE, P-256 and P-384; SHA-256/384/512) ----
+// ---- ECDSA signatures (OSSL_OP_SIGNATURE; curves and hashes in ec_curves.go) ----
 
 type sigCtx struct {
-	mu  sync.Mutex
-	key *ecKey
-	md  cryptoc.Hash
-	h   hash.Hash // streaming digest_sign/verify state
+	mu    sync.Mutex
+	key   *ecKey
+	md    cryptoc.Hash
+	nonce uint64    // 0 random, 1 deterministic
+	h     hash.Hash // streaming digest_sign/verify state
 }
 
 //export gofips_sig_newctx
@@ -3259,9 +3224,9 @@ func gofips_sig_dupctx(sctx C.uint64_t) C.uint64_t {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		d := &sigCtx{key: s.key, md: s.md}
+		d := &sigCtx{key: s.key, md: s.md, nonce: s.nonce}
 		if s.h != nil {
-			if d.h = hashClone(s.h); d.h == nil {
+			if d.h = ecdsaCloneHash(s.md, s.h); d.h == nil {
 				return 0
 			}
 		}
@@ -3276,6 +3241,21 @@ func sigKey(sctx C.uint64_t, provkey C.uint64_t) (*sigCtx, *ecKey) {
 		return nil, nil
 	}
 	return ctx, key
+}
+
+// sigInit starts an operation; a refusal leaves the context as it was.
+func (s *sigCtx) sigInit(key *ecKey, md cryptoc.Hash, params *C.OSSL_PARAM) C.int {
+	n := &sigCtx{key: key, md: md}
+	if md != 0 {
+		n.h = md.New()
+	}
+	if !ecdsaSetParams(n, params) {
+		return 0
+	}
+	withLock(&s.mu, func() {
+		s.key, s.md, s.nonce, s.h = n.key, n.md, n.nonce, n.h
+	})
+	return 1
 }
 
 func sigMDFromName(name string) cryptoc.Hash {
@@ -3334,15 +3314,11 @@ func gofips_sig_sign_init(sctx C.uint64_t, provkey C.uint64_t, params *C.OSSL_PA
 }
 
 func sig_sign_initOp(sctx C.uint64_t, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = params
 	ctx, key := sigKey(sctx, provkey)
 	if ctx == nil {
 		return 0
 	}
-	withLock(&ctx.mu, func() {
-		ctx.key, ctx.md, ctx.h = key, 0, nil
-	})
-	return 1
+	return ctx.sigInit(key, 0, params)
 }
 
 //export gofips_sig_sign
@@ -3356,7 +3332,7 @@ func sigSign(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t, 
 		return 0
 	}
 	ctx.mu.Lock()
-	key, md := ctx.key, ctx.md
+	key, md, nonce := ctx.key, ctx.md, ctx.nonce
 	ctx.mu.Unlock()
 	if key == nil || key.priv == nil {
 		return 0
@@ -3365,7 +3341,7 @@ func sigSign(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t, 
 	if h == nil {
 		return 0
 	}
-	return ecdsaSignInto(ecdsaPriv(key), h, sig, siglen, sigsize)
+	return ecdsaSignInto(key, md, nonce, h, sig, siglen, sigsize)
 }
 
 //export gofips_sig_verify_init
@@ -3374,15 +3350,11 @@ func gofips_sig_verify_init(sctx C.uint64_t, provkey C.uint64_t, params *C.OSSL_
 }
 
 func sig_verify_initOp(sctx C.uint64_t, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = params
 	ctx, key := sigKey(sctx, provkey)
 	if ctx == nil {
 		return 0
 	}
-	withLock(&ctx.mu, func() {
-		ctx.key, ctx.md, ctx.h = key, 0, nil
-	})
-	return 1
+	return ctx.sigInit(key, 0, params)
 }
 
 //export gofips_sig_verify
@@ -3405,8 +3377,7 @@ func sigVerify(sctx C.uint64_t, sig *C.uchar, siglen C.size_t, tbs *C.uchar, tbs
 }
 
 // preHashed is tbs for EVP_PKEY_sign/verify, which pass a digest. It needs
-// the digest named (no set_ctx_params path sets one, so this fails closed)
-// and of that digest's length.
+// the digest named with the digest parameter, and of that digest's length.
 func preHashed(md cryptoc.Hash, tbs *C.uchar, tbslen C.size_t) []byte {
 	if md == 0 || tbs == nil || int(tbslen) != md.Size() {
 		return nil
@@ -3421,19 +3392,15 @@ func gofips_sig_digest_sign_init(sctx C.uint64_t, mdname *C.char, provkey C.uint
 
 func sig_digest_sign_initOp(sctx C.uint64_t, mdname *C.char, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
 	dbg("sig_digest_sign_init md=%s key=%v", C.GoString(mdname), provkey != 0)
-	_ = params
 	ctx, key := sigKey(sctx, provkey)
 	if ctx == nil {
 		return 0
 	}
-	md := sigMDFromName(C.GoString(mdname))
+	md := ecdsaMDFromName(C.GoString(mdname))
 	if md == 0 {
 		return 0 // fail closed
 	}
-	withLock(&ctx.mu, func() {
-		ctx.key, ctx.md, ctx.h = key, md, sigHash(md)
-	})
-	return 1
+	return ctx.sigInit(key, md, params)
 }
 
 //export gofips_sig_digest_sign
@@ -3449,14 +3416,13 @@ func sigDigestSign(sctx C.uint64_t, sigret *C.uchar, siglen *C.size_t, sigsize C
 		return 0
 	}
 	ctx.mu.Lock()
-	key, md := ctx.key, ctx.md
+	key, md, nonce := ctx.key, ctx.md, ctx.nonce
 	ctx.mu.Unlock()
 	if key == nil || key.priv == nil {
 		dbg("sig_digest_sign: key nil or priv missing")
 		return 0
 	}
-	privKey := ecdsaPriv(key)
-	digest := hashFor(md, tbs, int(tbslen))
+	digest := ecdsaDigest(md, tbs, tbslen)
 	if digest == nil {
 		dbg("sig_digest_sign: no hash for md")
 		return 0
@@ -3466,7 +3432,7 @@ func sigDigestSign(sctx C.uint64_t, sigret *C.uchar, siglen *C.size_t, sigsize C
 	// peer do.
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(tbs)), int(tbslen))
 	dbg("sig_digest_sign raw_tbs=%x", raw)
-	rc := ecdsaSignInto(privKey, digest, sigret, siglen, sigsize)
+	rc := ecdsaSignInto(key, md, nonce, digest, sigret, siglen, sigsize)
 	if rc == 1 && sigret != nil {
 		dbg("sig_digest_sign OK digest=%x pubX=%x pubY=%x", digest, key.pubX, key.pubY)
 	}
@@ -3480,20 +3446,16 @@ func gofips_sig_digest_verify_init(sctx C.uint64_t, mdname *C.char, provkey C.ui
 
 func sig_digest_verify_initOp(sctx C.uint64_t, mdname *C.char, provkey C.uint64_t, params *C.OSSL_PARAM) C.int {
 	dbg("sig_digest_verify_init md=%s key=%v", C.GoString(mdname), provkey != 0)
-	_ = params
 	ctx, key := sigKey(sctx, provkey)
 	if ctx == nil {
 		dbg("sig_digest_verify_init: ctx/key lookup failed")
 		return 0
 	}
-	md := sigMDFromName(C.GoString(mdname))
+	md := ecdsaMDFromName(C.GoString(mdname))
 	if md == 0 {
-		return 0
+		return 0 // fail closed
 	}
-	withLock(&ctx.mu, func() {
-		ctx.key, ctx.md, ctx.h = key, md, sigHash(md)
-	})
-	return 1
+	return ctx.sigInit(key, md, params)
 }
 
 //export gofips_sig_digest_verify
@@ -3515,7 +3477,7 @@ func sigDigestVerify(sctx C.uint64_t, sig *C.uchar, siglen C.size_t, tbs *C.ucha
 		dbg("sig_digest_verify: key nil or pub missing")
 		return 0
 	}
-	return ecdsaVerifyDER(key, hashFor(md, tbs, int(tbslen)), sig, siglen)
+	return ecdsaVerifyDER(key, ecdsaDigest(md, tbs, tbslen), sig, siglen)
 }
 
 // Streaming digest_sign/verify (EVP_DigestSignUpdate/Final), the shape
@@ -3547,36 +3509,37 @@ func sigDigestUpdate(sctx C.uint64_t, data *C.uchar, datalen C.size_t) C.int {
 	return 1
 }
 
-// sigDigest returns the digest so far; Sum leaves the state intact, so a
-// size query followed by the real final call signs the same message.
-func sigDigest(sctx C.uint64_t) (*ecKey, []byte) {
+// sigDigest returns a snapshot of the operation and its digest so far; Sum
+// leaves the state intact, so a size query followed by the real final call
+// signs the same message.
+func sigDigest(sctx C.uint64_t) (key *ecKey, md cryptoc.Hash, nonce uint64, digest []byte) {
 	ctx := regGetSig(uint64(sctx))
 	if ctx == nil {
-		return nil, nil
+		return
 	}
 	ctx.mu.Lock()
 	defer ctx.mu.Unlock()
 	if ctx.h == nil || ctx.key == nil {
-		return nil, nil
+		return
 	}
-	return ctx.key, ctx.h.Sum(nil)
+	return ctx.key, ctx.md, ctx.nonce, ctx.h.Sum(nil)
 }
 
 //export gofips_sig_digest_sign_final
 func gofips_sig_digest_sign_final(sctx C.uint64_t, sig *C.uchar, siglen *C.size_t, sigsize C.size_t) C.int {
 	return opGuard(func() C.int {
-		key, digest := sigDigest(sctx)
+		key, md, nonce, digest := sigDigest(sctx)
 		if key == nil || key.priv == nil || siglen == nil {
 			return 0
 		}
-		return ecdsaSignInto(ecdsaPriv(key), digest, sig, siglen, sigsize)
+		return ecdsaSignInto(key, md, nonce, digest, sig, siglen, sigsize)
 	})
 }
 
 //export gofips_sig_digest_verify_final
 func gofips_sig_digest_verify_final(sctx C.uint64_t, sig *C.uchar, siglen C.size_t) C.int {
 	return opGuard(func() C.int {
-		key, digest := sigDigest(sctx)
+		key, _, _, digest := sigDigest(sctx)
 		if key == nil || key.pubX == nil || sig == nil {
 			return 0
 		}
@@ -3598,17 +3561,31 @@ func sig_get_ctx_paramsOp(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 		return 1
 	}
 	ctx.mu.Lock()
-	md := ctx.md
+	md, nonce := ctx.md, ctx.nonce
 	ctx.mu.Unlock()
 	for i := 0; i < paramCount(params); i++ {
 		p := paramAt(params, i)
 		if p.key == nil {
 			break
 		}
-		if C.GoString(p.key) == C.OSSL_SIGNATURE_PARAM_ALGORITHM_ID {
-			if aid := ecdsaAlgorithmID(md); aid == nil || !setOctetString(p, aid) {
-				return 0
+		ok := true
+		switch C.GoString(p.key) {
+		case C.OSSL_SIGNATURE_PARAM_ALGORITHM_ID:
+			aid := ecdsaAlgorithmID(md)
+			ok = aid != nil && setOctetString(p, aid)
+		case C.OSSL_SIGNATURE_PARAM_DIGEST:
+			ok = setUtf8Ptr(p, ecdsaMDName(md))
+		case C.OSSL_SIGNATURE_PARAM_DIGEST_SIZE:
+			size := 0
+			if md != 0 {
+				size = md.Size()
 			}
+			ok = setUint(p, uint64(size))
+		case C.OSSL_SIGNATURE_PARAM_NONCE_TYPE:
+			ok = setUint32(p, nonce)
+		}
+		if !ok {
+			return 0
 		}
 	}
 	return 1
@@ -3620,9 +3597,16 @@ func gofips_sig_set_ctx_params(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 }
 
 func sig_set_ctx_paramsOp(sctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = sctx
-	_ = params
-	return 0 // fail closed
+	ctx := regGetSig(uint64(sctx))
+	if ctx == nil {
+		return 0
+	}
+	ctx.mu.Lock()
+	defer ctx.mu.Unlock()
+	if !ecdsaSetParams(ctx, params) {
+		return 0
+	}
+	return 1
 }
 
 //export gofips_sig_gettable_ctx_params
@@ -3636,7 +3620,7 @@ func gofips_sig_gettable_ctx_params(sctx C.uint64_t, provctx *C.void) *C.OSSL_PA
 func gofips_sig_settable_ctx_params(sctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
 	_ = sctx
 	_ = provctx
-	return nil
+	return &C.gofips_sig_settable_tbl[0]
 }
 
 // ---- helpers ----
@@ -3657,28 +3641,6 @@ func hashFor(md cryptoc.Hash, tbs *C.uchar, tbslen int) []byte {
 	return nil
 }
 
-func ecdsaSignInto(privKey *ecdsa.PrivateKey, digest []byte, sig *C.uchar, siglen *C.size_t, sigsize C.size_t) C.int {
-	// SignASN1: approved-mode signing with the canonical DER encoder.
-	der, err := ecdsa.SignASN1(cryptorand.Reader, privKey, digest)
-	if err != nil {
-		return 0
-	}
-	if int(sigsize) < len(der) {
-		// A size query (sigret NULL) reports the algorithm maximum (72 for
-		// P-256, 104 for P-384), as ECDSA_size does: the DER length varies
-		// per signature. With sigret set, a short buffer is an error.
-		if sig == nil {
-			*siglen = C.size_t(curveOf(privKey.Curve).maxSig)
-			return 1
-		}
-		return 0
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(sig)), len(der)), der)
-	*siglen = C.size_t(len(der))
-	recordOp("ecdsa")
-	return 1
-}
-
 // decodeECDSASigDER is a structural pre-check before VerifyASN1, whose
 // strict parser gives the verdict.
 
@@ -3686,7 +3648,7 @@ func decodeECDSASigDER(der []byte) (r, s *big.Int, err error) {
 	if len(der) < 2 || der[0] != 0x30 {
 		return nil, nil, fmt.Errorf("bad sig")
 	}
-	bodyLen := int(der[1])
+	bodyLen, hdr := int(der[1]), 2
 	if bodyLen&0x80 != 0 {
 		n := int(bodyLen & 0x7f)
 		if n > 2 || len(der) < 2+n {
@@ -3696,11 +3658,12 @@ func decodeECDSASigDER(der []byte) (r, s *big.Int, err error) {
 		for i := 0; i < n; i++ {
 			bodyLen = bodyLen<<8 | int(der[2+i])
 		}
+		hdr += n
 	}
-	if 2+bodyLen > len(der) {
+	if hdr+bodyLen > len(der) {
 		return nil, nil, fmt.Errorf("bad body")
 	}
-	body := der[2 : 2+bodyLen]
+	body := der[hdr : hdr+bodyLen]
 	readInt := func(b []byte) (*big.Int, []byte, error) {
 		if len(b) < 2 || b[0] != 0x02 {
 			return nil, nil, fmt.Errorf("bad int")

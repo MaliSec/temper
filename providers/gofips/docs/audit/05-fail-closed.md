@@ -26,8 +26,9 @@ GCM detail is on page 03.
 | N16 | SHA-1 fetched with `fips=yes`; HMAC with SHA-1 | refused | E-01, E-14 |
 | N17 | SHA-1 under `GODEBUG=fips140=only` | fetch succeeds, init fails cleanly, no hang | E-37 (strict-mode runs) |
 | N18 | PBKDF2 outside SP 800-132 (short salt or key, SHA-1, no digest, iterations of 0 or less); SHAKE with no output length | refused | E-39 |
-| N19 | RSA: decryption, encryption, key generation, a non-approved or inconsistent key, a private key of an untested size, SHA-1, a PSS salt longer than the hash; EC: P-521, explicit curve parameters | refused | E-40, E-46 |
-| N20 | CMAC with AES-192 or over 64 KiB; KBKDF outside the module's one format; cSHAKE output outside 2 to 8192 bytes; SSHKDF, KMAC | refused | E-50 |
+| N19 | RSA: decryption, encryption, key generation, a non-approved or inconsistent key, a private key of an untested size, SHA-1, a PSS salt longer than the hash; EC: curves other than P-224, P-256, P-384 and P-521, explicit curve parameters | refused | E-40, E-46, E-49 |
+| N20 | Ed25519ctx; ML-KEM-512; an ML-KEM private key without its seed; ECDH with P-224; ECDSA with SHA-1 | refused | E-49 |
+| N21 | CMAC with AES-192 or over 64 KiB; KBKDF outside the module's one format; cSHAKE output outside 2 to 8192 bytes; SSHKDF, KMAC | refused | E-50 |
 
 ## ABI paths and the exclusive-configuration boundary
 

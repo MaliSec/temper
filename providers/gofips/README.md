@@ -34,7 +34,9 @@ evidence each release attaches (audit page 10).
   `crypto/sha256` (routes through `crypto/internal/fips140/sha256` when
   `GOFIPS140=v1.0.0`); RAND via `crypto/rand`.
 - `tls.go`, the TLS surface: SHA-384/512, HMAC, HKDF, TLS13-KDF, AES-GCM,
-  EC key management (P-256, P-384), ECDH and ECDSA. `gcm_tls13.go`, AES-GCM
+  EC key management, ECDH and ECDSA. `ec_curves.go`, the EC curves and the
+  ECDSA hashes. `ed25519.go`, Ed25519. `mlkem.go`, ML-KEM and its TLS 1.3
+  hybrid with P-384. `gcm_tls13.go`, AES-GCM
   through the module's TLS 1.3 GCM service. `tls12.go`, the TLS 1.2 KDF
   (TLS1-PRF) and TLS 1.2 GCM records. `hmac_pkey.go`, HMAC as a key and a
   signature (the TLS 1.3 PSK binder).
@@ -104,23 +106,28 @@ evidence bundle). Emulation shows functional correctness only.
    encrypts TLS records through the module's TLS GCM services, which
    enforce the record counter, and other messages under nonces the module
    generates (see "AES-GCM").
-4. EC P-256 and P-384: key generation, ECDH, ECDSA.
+4. EC P-224, P-256, P-384 and P-521: key generation, ECDSA with SHA-2 and
+   SHA-3 (also deterministic), and, except for P-224, ECDH. Ed25519 and
+   Ed25519ph signatures. ML-KEM-768 and ML-KEM-1024 key generation,
+   encapsulation and decapsulation, with private keys as seeds.
 5. RSA signatures, PKCS#1 v1.5 and PSS, with SHA-256/384/512 and imported
    keys the module approves (2048 bits or more, e of 65537 or more).
    Private keys are 2048, 3072 or 4096 bits, the sizes CAVP tested. A
    private key needs its two primes; the CRT values are optional and are
    checked against d.
-6. Certificates, requests and CRLs signed with EC or RSA keys
+6. Certificates, requests and CRLs signed with EC, Ed25519 or RSA keys
    (`X509_sign` and its variants).
 7. TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret,
    through libssl as client and server, with session tickets and
-   resumption, and with ECDSA or RSA certificates on either side.
+   resumption, and with ECDSA, Ed25519 or RSA certificates on either side.
+   TLS 1.3 can also use ML-KEM, alone or with P-384 (SecP384r1MLKEM1024),
+   when both ends list the group.
    TLS 1.2 uses the module's TLS 1.2 KDF and TLS 1.2 GCM (see "TLS 1.2").
 
 Each has known-vector or differential evidence against the default
 provider in the release's evidence bundle, and the provider's
 per-operation counters record the operations it served. Fail-closed
-surface: MD5, X25519, ChaCha20-Poly1305, P-521, RSA encryption,
+surface: MD5, X25519, ChaCha20-Poly1305, ML-KEM-512, RSA encryption,
 decryption and key generation, TLS 1.1 and older, and TLS 1.2 CBC suites
 are not served, nor is SSHKDF, which the module has but does not expose;
 the full list is audit page 03. SHA-1 is registered as an explicitly

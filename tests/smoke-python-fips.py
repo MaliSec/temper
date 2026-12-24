@@ -137,10 +137,10 @@ try:
 except (ssl.SSLError, ConnectionError) as e:
     assert not re.search(r"no (shared )?cipher|NO_SHARED_CIPHER|NO_CIPHERS|HANDSHAKE_FAILURE", str(e), re.I), \
         f"a TLS 1.2 CBC suite must be refused by the provider: {e}"
-# P-521 only, on both ends: no group the provider serves.
-p521 = ssl.create_default_context(cafile="/tls/cert.pem")
-p521.set_ecdh_curve("secp521r1")
-srv_ctx.set_ecdh_curve("secp521r1")
+# X25519 only, on both ends: no group the provider serves.
+x25519 = ssl.create_default_context(cafile="/tls/cert.pem")
+x25519.set_ecdh_curve("X25519")
+srv_ctx.set_ecdh_curve("X25519")
 # TLS 1.1 only, on the client. Wolfi's OpenSSL build has no TLS 1.1 (as in
 # the plain python image).
 tls11 = ssl.create_default_context(cafile="/tls/cert.pem")
@@ -148,7 +148,7 @@ with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     tls11.minimum_version = tls11.maximum_version = ssl.TLSVersion.TLSv1_1
 threading.Thread(target=serve, args=(2,), daemon=True).start()
-for label, ctx in (("a P-521 key exchange", p521), ("TLS 1.1", tls11)):
+for label, ctx in (("an X25519 key exchange", x25519), ("TLS 1.1", tls11)):
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=10) as raw:
             with ctx.wrap_socket(raw, server_hostname="localhost") as c:
@@ -235,4 +235,4 @@ r = subprocess.run([sys.executable, "-c", "import multiprocessing as m; print(m.
                    capture_output=True, text=True)
 assert r.stdout.split() == ["forkserver", "forkserver"], "multiprocessing start method: " + r.stdout + r.stderr
 
-print(f"smoke ok: python-fips {sys.version.split()[0]} (gofips serves hashlib/hmac/ssl; local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused); local TLS with an RSA certificate; {tls}; md5, sha224, blake2, short-salt pbkdf2, P-521 refused; no TLS 1.1 in the base; no legacy; multiprocessing forkserver)")
+print(f"smoke ok: python-fips {sys.version.split()[0]} (gofips serves hashlib/hmac/ssl; local TLS 1.3 server with tickets and resumption, local TLS 1.2 (GCM; CBC refused); local TLS with an RSA certificate; {tls}; md5, blake2, short-salt pbkdf2, X25519 refused; no TLS 1.1 in the base; no legacy; multiprocessing forkserver)")

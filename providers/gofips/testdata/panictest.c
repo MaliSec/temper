@@ -22,6 +22,7 @@
 #include <openssl/err.h>
 #include <openssl/bn.h>
 #include <openssl/rsa.h>
+#include <openssl/opensslv.h>
 
 static OSSL_LIB_CTX *G;
 static int steps = 0;
@@ -207,6 +208,11 @@ int main(int argc, char **argv) {
     PROBE("sha3 final nil outl", EVP_DigestFinal_ex(s3m, s3o, NULL));
     PROBE("shake final without an output length", EVP_DigestInit_ex(s3m, shk, NULL) && EVP_DigestFinal_ex(s3m, s3o, NULL));
     PROBE("shake final xof zero length", EVP_DigestInit_ex(s3m, shk, NULL) && EVP_DigestFinalXOF(s3m, s3o, 0));
+#if OPENSSL_VERSION_NUMBER >= 0x30300000L
+    PROBE("shake squeeze nil out", EVP_DigestInit_ex(s3m, shk, NULL) && EVP_DigestSqueeze(s3m, NULL, 9));
+    PROBE("shake squeeze zero length", EVP_DigestSqueeze(s3m, s3o, 0));
+    PROBE("shake update and final after squeeze", EVP_DigestSqueeze(s3m, s3o, 9) && (EVP_DigestUpdate(s3m, "x", 1) || EVP_DigestFinalXOF(s3m, s3o, 9)));
+#endif
     EVP_MD_CTX_free(s3m);
     EVP_MD_free(s3);
     EVP_MD_free(shk);
@@ -364,6 +370,80 @@ int main(int argc, char **argv) {
     EVP_MD_CTX_free(hs);
     EVP_PKEY_free(hkey);
     EVP_PKEY_free(hshort);
+
+    /* ---- ed25519-keymgmt family ---- */
+    memset(nb, 0xff, sizeof nb);
+    EVP_PKEY_CTX *edc = EVP_PKEY_CTX_new_from_name(G, "ED25519", NULL);
+    EVP_PKEY *edk = NULL, *edbad = NULL, *edj = NULL;
+    OSSL_PARAM edp[3] = {OSSL_PARAM_construct_octet_string("pub", nb, 32), OSSL_PARAM_construct_end(), OSSL_PARAM_construct_end()};
+    PROBE("ed25519-keymgmt fromdata nil params", EVP_PKEY_fromdata_init(edc) > 0 && EVP_PKEY_fromdata(edc, &edj, EVP_PKEY_KEYPAIR, NULL) > 0);
+    PROBE("ed25519-keymgmt fromdata junk point", EVP_PKEY_fromdata(edc, &edbad, EVP_PKEY_PUBLIC_KEY, edp) > 0);
+    edp[0] = OSSL_PARAM_construct_octet_string("priv", NULL, 32);
+    PROBE("ed25519-keymgmt fromdata nil-data key", EVP_PKEY_fromdata(edc, &edj, EVP_PKEY_KEYPAIR, edp) > 0);
+    PROBE("ed25519-keymgmt keygen", EVP_PKEY_keygen_init(edc) > 0 && EVP_PKEY_keygen(edc, &edk) > 0);
+    exp = NULL;
+    PROBE("ed25519-keymgmt export todata", edk && EVP_PKEY_todata(edk, OSSL_KEYMGMT_SELECT_ALL, &exp));
+    OSSL_PARAM_free(exp);
+    PROBE("ed25519-keymgmt eq and dup", (EVP_PKEY_free(edk ? EVP_PKEY_dup(edk) : NULL), edk && edbad && EVP_PKEY_eq(edk, edbad)));
+    EVP_PKEY_CTX_free(edc);
+
+    /* ---- ed25519-sig family ---- */
+    EVP_MD_CTX *eds = EVP_MD_CTX_new();
+    EVP_PKEY_CTX *edpc = NULL;
+    size_t edl = 64;
+    OSSL_PARAM edctx[2] = {OSSL_PARAM_construct_octet_string("context-string", NULL, 9), OSSL_PARAM_construct_end()};
+    PROBE("ed25519-sig sign nil msg", edk && EVP_DigestSignInit_ex(eds, &edpc, NULL, G, NULL, edk, NULL) > 0 && EVP_DigestSign(eds, nb, &edl, NULL, 9));
+    PROBE("ed25519-sig nil-data context with a size", edpc && EVP_PKEY_CTX_set_params(edpc, edctx) > 0);
+    PROBE("ed25519-sig nil params", edpc && EVP_PKEY_CTX_set_params(edpc, NULL) > 0);
+    PROBE("ed25519-sig short buffer", edpc && EVP_DigestSign(eds, nb, &(size_t){5}, (const unsigned char *)"m", 1));
+    PROBE("ed25519-sig verify nil sig", edk && EVP_DigestVerifyInit_ex(eds, NULL, NULL, G, NULL, edk, NULL) > 0 && EVP_DigestVerify(eds, NULL, 0, (const unsigned char *)"m", 1) > 0);
+    PROBE("ed25519-sig verify with a junk point", edbad && EVP_DigestVerifyInit_ex(eds, NULL, NULL, G, NULL, edbad, NULL) > 0 && EVP_DigestVerify(eds, nb, 64, (const unsigned char *)"m", 1) > 0);
+    PROBE("ed25519-sig sign with a public key", edbad && EVP_DigestSignInit_ex(eds, NULL, NULL, G, NULL, edbad, NULL) > 0 && EVP_DigestSign(eds, nb, &edl, (const unsigned char *)"m", 1) > 0);
+    EVP_MD_CTX_free(eds);
+    EVP_PKEY_free(edk);
+    EVP_PKEY_free(edbad);
+
+    /* ---- mlkem-keymgmt family ---- */
+    static unsigned char kct[2048];
+    static const char *kn[] = {"ML-KEM-768", "ML-KEM-1024", "SecP384r1MLKEM1024"};
+    EVP_PKEY *kk[3] = {0};
+    memset(kct, 0xff, sizeof kct);
+    for (int i = 0; i < 3; i++) {
+        EVP_PKEY_CTX *kg = EVP_PKEY_CTX_new_from_name(G, kn[i], NULL);
+        EVP_PKEY *kj = NULL;
+        OSSL_PARAM jp1[2] = {OSSL_PARAM_construct_octet_string("pub", kct, 1184), OSSL_PARAM_construct_end()};
+        OSSL_PARAM jp2[2] = {OSSL_PARAM_construct_octet_string("seed", NULL, 64), OSSL_PARAM_construct_end()};
+        printf("  %s\n", kn[i]);
+        PROBE("mlkem-keymgmt fromdata nil params", kg && EVP_PKEY_fromdata_init(kg) > 0 && EVP_PKEY_fromdata(kg, &kj, EVP_PKEY_KEYPAIR, NULL) > 0);
+        PROBE("mlkem-keymgmt fromdata junk public key", kg && EVP_PKEY_fromdata(kg, &kj, EVP_PKEY_PUBLIC_KEY, jp1) > 0);
+        PROBE("mlkem-keymgmt fromdata nil-data seed", kg && EVP_PKEY_fromdata(kg, &kj, EVP_PKEY_KEYPAIR, jp2) > 0);
+        PROBE("mlkem-keymgmt gen nil-data seed", kg && EVP_PKEY_keygen_init(kg) > 0 && EVP_PKEY_CTX_set_params(kg, jp2) > 0);
+        PROBE("mlkem-keymgmt keygen", kg && EVP_PKEY_keygen_init(kg) > 0 && EVP_PKEY_keygen(kg, &kk[i]) > 0);
+        PROBE("mlkem-keymgmt set a junk share", kk[i] && EVP_PKEY_set1_encoded_public_key(kk[i], kct, 7) > 0);
+        exp = NULL;
+        PROBE("mlkem-keymgmt export todata", kk[i] && EVP_PKEY_todata(kk[i], OSSL_KEYMGMT_SELECT_ALL, &exp));
+        OSSL_PARAM_free(exp);
+        PROBE("mlkem-keymgmt dup and eq", (EVP_PKEY_free(kk[i] ? EVP_PKEY_dup(kk[i]) : NULL), kk[i] && kk[0] && EVP_PKEY_eq(kk[i], kk[0])));
+        EVP_PKEY_free(kj);
+        EVP_PKEY_CTX_free(kg);
+    }
+
+    /* ---- mlkem-kem family ---- */
+    for (int i = 0; i < 3; i++) {
+        EVP_PKEY_CTX *ke = kk[i] ? EVP_PKEY_CTX_new_from_pkey(G, kk[i], NULL) : NULL;
+        unsigned char ks[128];
+        size_t cl = 3, sl2 = 3;
+        printf("  %s\n", kn[i]);
+        PROBE("mlkem-kem encapsulate before init", ke && EVP_PKEY_encapsulate(ke, kct, &cl, ks, &sl2) > 0);
+        PROBE("mlkem-kem encapsulate nil lengths", ke && EVP_PKEY_encapsulate_init(ke, NULL) > 0 && EVP_PKEY_encapsulate(ke, NULL, NULL, NULL, NULL) > 0);
+        PROBE("mlkem-kem encapsulate short buffers", ke && EVP_PKEY_encapsulate(ke, kct, &cl, ks, &sl2) > 0);
+        sl2 = sizeof ks;
+        PROBE("mlkem-kem decapsulate empty", ke && EVP_PKEY_decapsulate_init(ke, NULL) > 0 && EVP_PKEY_decapsulate(ke, ks, &sl2, kct, 0) > 0);
+        PROBE("mlkem-kem decapsulate junk", ke && EVP_PKEY_decapsulate(ke, ks, &sl2, kct, sizeof kct) > 0);
+        PROBE("mlkem-kem dup", (EVP_PKEY_CTX_free(ke ? EVP_PKEY_CTX_dup(ke) : NULL), 0));
+        EVP_PKEY_CTX_free(ke);
+        EVP_PKEY_free(kk[i]);
+    }
 
     /* ---- rand family ---- */
     EVP_RAND *rnd = EVP_RAND_fetch(G, "CTR-DRBG", NULL);

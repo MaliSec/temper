@@ -27,12 +27,12 @@ the provider disagree (E-47).
 | Provider algorithm | Go implementation | CMVP #5247 service or algorithm | Evidence |
 |---|---|---|---|
 | SHA2-256 | crypto/sha256 | Message Digest; SHA2-256 (A6650, A8668) | E-01, E-03 |
-| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). RSA and ECDSA signatures, TLS1-PRF and TLS13-KDF refuse them. | E-47 |
+| SHA2-224, SHA2-512/224, SHA2-512/256 | crypto/sha256, crypto/sha512 | Message Digest; the same names (A6650, A8668). RSA signatures, TLS1-PRF and TLS13-KDF refuse them. | E-47 |
 | SHA2-384 | crypto/sha512 (384) | Message Digest; SHA2-384 | E-03 |
 | SHA2-512 | crypto/sha512 | Message Digest; SHA2-512 | E-03 |
 | SHA3-224, SHA3-256, SHA3-384, SHA3-512 | crypto/sha3 | Message Digest; SHA3, FIPS 202 (A6650, A8668) | E-39 |
 | cSHAKE-128, cSHAKE-256 | crypto/sha3 NewCSHAKE128, NewCSHAKE256 | Extendable-Output Function; cSHAKE, SP 800-185 (A6650, A8668), under OpenSSL 4.0's names and parameters. Output of 2 to 8192 bytes, the lengths CAVP tested; 32 or 64 by default. | E-50 |
-| SHAKE-128, SHAKE-256 | crypto/sha3 | Extendable-Output Function; SHAKE, FIPS 202 (A6650, A8668). The caller must set the output length; there is no default. | E-39 |
+| SHAKE-128, SHAKE-256 | crypto/sha3 | Extendable-Output Function; SHAKE, FIPS 202 (A6650, A8668). The caller must set the output length, or squeeze the output in parts (OpenSSL 3.3 and later); there is no default length. | E-39, E-49 |
 | AES-128/192/256-CBC | crypto/cipher `NewCBCEncrypter`, `NewCBCDecrypter` over crypto/aes: for the module's AES, both run the module's own CBC (`crypto/internal/fips140/aes`) | Encryption and decryption; AES-CBC, SP 800-38A (A6650, A8668). PKCS#7 padding, on by default as in OpenSSL, is the adapter's. OpenSSL and Node encrypt TLS session tickets with it. | E-20, E-47 |
 | AES-128/192/256-CTR | crypto/cipher `NewCTR` over crypto/aes: the module's own CTR | Encryption and decryption; AES-CTR, SP 800-38A (A6650, A8668). The caller must not repeat a counter block under a key. | E-47 |
 | CTR-DRBG | crypto/rand | Random Number Generation; Counter DRBG, SP 800-90A (page 11) | E-10, E-47 |
@@ -42,12 +42,17 @@ the provider disagree (E-47).
 | HKDF | crypto/hkdf (module fips140/hkdf) | KDA HKDF SP 800-56Cr1 (A6650, A8668), with the hashes of HMAC | E-03, E-39, E-50 |
 | PBKDF2 | crypto/pbkdf2 | Password-Based Key Derivation; PBKDF, SP 800-132 (A6650). Served within the SP's approved conditions: salt of 128 bits or more, derived key of 112 bits or more, HMAC with SHA-2 or SHA-3, and at least one iteration. Outside these, PBKDF2 is refused (SP Table 8 lists short salts and keys as non-approved), including OpenSSL's SHA-1 default. Passwords of any length are accepted, as SP 800-132 sets no minimum. | E-39, E-50 |
 | KBKDF | the module's `gcm.CounterKDF`, by linkname (`cmac_module.go`) | Key Derivation; KDF SP 800-108 (A6650, A8668), in the module's one counter-mode format: CMAC with AES-128, AES-192 or AES-256, a 16-bit counter first (`r` 16), a 1-byte label (`salt`), the zero separator, a 12-byte context (`info`), no length field (`use-l` 0), 32 bytes of output. OpenSSL's defaults for `r` and `use-l` differ, so callers must set both. | E-50 |
-| EC keymgmt (P-256, P-384) | crypto/ecdh, crypto/ecdsa | Key Generation; ECDSA KeyGen, FIPS 186-5 (A6650, A8668). Named curves only: explicit curve parameters are refused. | E-03, E-40 |
-| ECDH (P-256, P-384) | crypto/ecdh | Key Agreement; KAS-ECC-SSC SP 800-56Ar3 (A6650, A8668) | E-03, E-40 |
-| ECDSA (P-256, P-384) | crypto/ecdsa SignASN1, VerifyASN1 | Digital Signature; ECDSA SigGen/SigVer, FIPS 186-5 (A6650, A8668), with SHA-256, SHA-384 or SHA-512; one-shot and streaming (EVP_DigestSign/VerifyUpdate) | E-03, E-39, E-40 |
+| EC keymgmt (P-224, P-256, P-384, P-521) | crypto/ecdh, crypto/ecdsa | Key Generation; ECDSA KeyGen, FIPS 186-5 (A6650, A8668). Named curves only: explicit curve parameters are refused. | E-03, E-40, E-49 |
+| ECDH (P-256, P-384, P-521) | crypto/ecdh | Key Agreement; KAS-ECC-SSC SP 800-56Ar3 (A6650, A8668) | E-03, E-40, E-49 |
+| ECDSA (P-224, P-256, P-384, P-521) | crypto/ecdsa SignASN1, PrivateKey.Sign, VerifyASN1 | Digital Signature; ECDSA SigGen/SigVer, FIPS 186-5 (A6650, A8668), with SHA2-224, SHA2-256, SHA2-384, SHA2-512, SHA2-512/224, SHA2-512/256 or SHA3-224 to SHA3-512; one-shot and streaming (EVP_DigestSign/VerifyUpdate). Deterministic ECDSA (Deterministic ECDSA SigGen) when the caller sets the nonce type to 1. | E-03, E-39, E-40, E-49 |
+| ED25519 keymgmt | crypto/ed25519 | EDDSA KeyGen, FIPS 186-5 (SP Table 6). A public key supplied with a private one must match it. | E-49 |
+| ED25519, ED25519ph signature | crypto/ed25519 Sign, VerifyWithOptions | EDDSA SigGen/SigVer, FIPS 186-5 (SP Table 6: Ed25519, pure and pre-hash, context of 0 to 255 bytes). Ed25519ph takes an optional context. SP Table 12's Digital Signature row names only RSA and ECDSA; the claim rests on Table 6 and on the module's service indicator, which reports both forms as approved. | E-49 |
+| ML-KEM-768, ML-KEM-1024 keymgmt | crypto/mlkem | ML-KEM KeyGen, FIPS 203 (SP Table 6). Private keys are held as the 64-byte seed. | E-49 |
+| ML-KEM-768, ML-KEM-1024 KEM | crypto/mlkem Encapsulate, Decapsulate | ML-KEM EncapDecap, FIPS 203 (SP Table 6). The module draws the encapsulation randomness. | E-49 |
+| SecP384r1MLKEM1024 | crypto/ecdh and crypto/mlkem | TLS 1.3 key share that concatenates the ECDH and ML-KEM services above. CAVP tested each half; the combination is not a CAVP algorithm of its own. `fips=yes` here means that both halves are approved, as in OpenSSL's own FIPS provider. | E-49 |
 | RSA keymgmt | crypto/rsa Precompute, Validate | No approved service of its own: imports RSA public and private keys (under the RSA and RSA-PSS names) for signatures. A private key has 2048, 3072 or 4096 bits, and needs d and two primes of equal length; the module derives the CRT values from them and checks the key, and CRT values supplied with it must match. Private values can be read back, as for EC keys (SP Tables 15 and 18 allow the output): PEM, DER and JWK encoding need it. Key generation and keys with RSA-PSS restrictions are refused. | E-40, E-46 |
 | RSA signature | crypto/rsa SignPKCS1v15, SignPSS, VerifyPKCS1v15, VerifyPSS | Digital Signature; RSA SigGen and SigVer, FIPS 186-5 (A6650: PKCS#1 v1.5 and PSS, moduli 2048, 3072 and 4096), with SHA-256, SHA-384 or SHA-512; one-shot and streaming. SP Table 6 prints SHA2-224 alone for both; the CAVP record for A6650 lists SHA2-224, SHA2-256, SHA2-384 and SHA2-512. Refused where the module marks the key non-approved (`rsa.checkPublicKey`: a modulus under 2048 bits or of odd length, e of 2^16 or less; `rsa.checkPrivateKey`: more than two primes, primes of different lengths, no primes) and for a PSS salt longer than the hash (FIPS 186-5 section 5.4). | E-40, E-46 |
-| Certificate, request and CRL signing (EC and RSA keys) | none (the signatures are ECDSA and RSA, above) | No service of its own: libcrypto builds the object and reads the signature's AlgorithmIdentifier from the provider (`algid.go`, an encoding of RFC 5758 and RFC 4055 identifiers). Refused for a signature the provider would not make. | E-46 |
+| Certificate, request and CRL signing (EC, Ed25519 and RSA keys) | none (the signatures are ECDSA, Ed25519 and RSA, above) | No service of its own: libcrypto builds the object and reads the signature's AlgorithmIdentifier from the provider (`algid.go`, an encoding of RFC 5758, RFC 8410, RFC 4055 and NIST SHA-3 identifiers). Refused for a signature the provider would not make, and for ECDSA with SHA2-512/224 or SHA2-512/256, which have no identifier. | E-46, E-49 |
 
 ## AES-GCM
 
@@ -168,8 +173,15 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 | RSA signature with SHA-1, or with no digest set | Refused | SHA-256, SHA-384 and SHA-512 only | E-40, E-46 |
 | RSA-PSS-restricted keys | Refused at import | The restrictions would not be enforced | E-40, E-46 |
 | PKCS#1 v1.5 with an RSA-PSS key | Refused | An RSA-PSS key is for PSS only | E-40, E-46 |
-| X25519 | Refused at fetch | Only P-256 and P-384 ECDH served | E-13 |
-| P-521, explicit EC curve parameters | Refused at keygen and import | Named P-256 and P-384 only; a chain with an explicit-parameter key fails verification | E-40 |
+| X25519, X448, Ed448, X25519MLKEM768 | Refused at fetch | Not in the module | E-13, E-49 |
+| Other EC curves (secp256k1, Brainpool), explicit EC curve parameters | Refused at keygen and import | Named P-224, P-256, P-384 and P-521 only; a chain with an explicit-parameter key fails verification | E-40, E-49 |
+| ECDH with P-224 | Refused | The module has it, but Go's `crypto/ecdh` does not offer it | E-49 |
+| ECDSA with SHA-1, or a nonce type other than 0 and 1 | Refused | Not approved | E-49 |
+| Ed25519ctx; a context with pure Ed25519 | Refused | The module reports Ed25519ctx as non-approved | E-49 |
+| ML-KEM-512 | Refused at fetch | Not in the module | E-49 |
+| SecP256r1MLKEM768 | Refused at fetch, not offered in TLS | OpenSSL 4.0's default group list prefers it to P-256, so serving it would change the key exchange of every default OpenSSL 4 endpoint | E-49 |
+| ML-KEM private key given only in expanded form | Refused at import | Go accepts only the seed. With both, the key comes from the seed. The expanded key must have the right length and end in the seed's public key, its hash and z; Go gives no access to the part before them, so a difference there is not detected. | E-49 |
+| ML-KEM encapsulation with caller-chosen randomness | Refused | FIPS 203 requires fresh randomness; the parameter is for testing | E-49 |
 | ChaCha20-Poly1305 | Refused at fetch | Not registered | E-13 |
 | TLS 1.1 and older | Blocked at protocol layer | No TLS 1.0/1.1 PRF (MD5-SHA1) | E-42 |
 | TLS 1.2 CBC suites | Refused when the record layer is set up | TLS CBC record mode (MAC-then-encrypt) is not served | E-42 |

@@ -8,7 +8,7 @@
  *            key, encryption and key generation are refused. rsa_sign.c
  *            covers signing.
  *   p384     key generation, ECDH and ECDSA interoperate with the default
- *            provider; P-521 and explicit curve parameters are refused.
+ *            provider; secp256k1 and explicit curve parameters are refused.
  *   chains   X509_verify_cert in gofips over three-certificate chains that
  *            mix RSA, P-384 and P-256, with PKCS#1 and PSS signatures.
  *   tls      TLS 1.3 with gofips as the client against RSA and P-384
@@ -323,13 +323,13 @@ static void case_p384(void) {
     EVP_PKEY_free(nk);
     EVP_PKEY_CTX_free(ng);
 
-    EVP_PKEY *p521 = EVP_PKEY_Q_keygen(G, NULL, "EC", "P-521");
-    CHECK(p521 == NULL, "p521: key generation is refused");
-    EVP_PKEY_free(p521);
-    EVP_PKEY *d521 = EVP_PKEY_Q_keygen(D, NULL, "EC", "P-521"), *g521 = pub_in(G, d521);
-    CHECK(g521 == NULL, "p521: a public key does not import");
-    EVP_PKEY_free(g521);
-    EVP_PKEY_free(d521);
+    EVP_PKEY *k1 = EVP_PKEY_Q_keygen(G, NULL, "EC", "secp256k1");
+    CHECK(k1 == NULL, "secp256k1: key generation is refused");
+    EVP_PKEY_free(k1);
+    EVP_PKEY *dk1 = EVP_PKEY_Q_keygen(D, NULL, "EC", "secp256k1"), *gk1 = pub_in(G, dk1);
+    CHECK(gk1 == NULL, "secp256k1: a public key does not import");
+    EVP_PKEY_free(gk1);
+    EVP_PKEY_free(dk1);
     /* import with the point plus: nothing (control), the decoder's
      * decoded-from-explicit flag, or an explicit curve parameter */
     unsigned char pt[97];

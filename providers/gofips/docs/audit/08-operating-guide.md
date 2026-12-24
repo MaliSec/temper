@@ -14,8 +14,8 @@ last_updated: 2026-12-23
 | Providers in config | gofips + base only, gofips preferred (`?provider=gofips`); no default, no legacy | E-05, E-06, E-45 |
 | TLS version | 1.3, and 1.2 with the extended master secret; records through the module's TLS 1.3 and TLS 1.2 GCM (page 03) | E-37, E-42 |
 | TLS ciphers | TLS 1.3: TLS_AES_256_GCM_SHA384, TLS_AES_128_GCM_SHA256. TLS 1.2: ECDHE-ECDSA and ECDHE-RSA with AES-128-GCM or AES-256-GCM | E-03, E-17, E-42 |
-| Key exchange | P-256, P-384 | E-13 (N7), E-40 |
-| Certificates | ECDSA P-256 or P-384, or RSA of 2048, 3072 or 4096 bits, as server and as client; peers' RSA certificates of 2048 bits or more, with a modulus of even length and e of 65537 or more | E-03, E-40, E-46 |
+| Key exchange | P-256, P-384, P-521. TLS 1.3, when both ends list them: MLKEM768, MLKEM1024, SecP384r1MLKEM1024 | E-13 (N7), E-40, E-49 |
+| Certificates | ECDSA P-256, P-384 or P-521, Ed25519, or RSA of 2048, 3072 or 4096 bits, as server and as client; peers' RSA certificates of 2048 bits or more, with a modulus of even length and e of 65537 or more | E-03, E-40, E-46, E-49 |
 | Session tickets | On (the default); resumption verified in both directions | E-20 |
 
 ## Required environment and config

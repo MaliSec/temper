@@ -28,9 +28,10 @@ package main
 // extern const OSSL_ALGORITHM gofips_mac_algorithms[2];
 // extern const OSSL_ALGORITHM gofips_kdf_algorithms[5];
 // extern const OSSL_ALGORITHM gofips_cipher_algorithms[5];
-// extern const OSSL_ALGORITHM gofips_keymgmt_algorithms[5];
+// extern const OSSL_ALGORITHM gofips_keymgmt_algorithms[9];
 // extern const OSSL_ALGORITHM gofips_keyexch_algorithms[2];
-// extern const OSSL_ALGORITHM gofips_sig_algorithms[4];
+// extern const OSSL_ALGORITHM gofips_sig_algorithms[6];
+// extern const OSSL_ALGORITHM gofips_kem_algorithms[4];
 // extern const OSSL_PARAM gofips_prov_param_types[7];
 // extern const OSSL_ITEM gofips_reason_strings[2];
 // extern const OSSL_PARAM gofips_mac_settable_ctx_params_tbl[4];
@@ -204,7 +205,7 @@ func getRandCalls() int64 {
 func opsJSON() string {
 	callMu.Lock()
 	defer callMu.Unlock()
-	keys := []string{"ecdh", "ecdsa", "rsa", "digest", "kdf", "cipher", "mac", "rand"}
+	keys := []string{"ecdh", "ecdsa", "eddsa", "rsa", "kem", "digest", "kdf", "cipher", "mac", "rand"}
 	out := "{"
 	for i, k := range keys {
 		if i > 0 {
@@ -473,6 +474,8 @@ func gofips_query_operation(provctx *C.void, operationID C.int, noStore *C.int) 
 		return (*C.OSSL_ALGORITHM)(unsafe.Pointer(&C.gofips_keyexch_algorithms[0]))
 	case C.OSSL_OP_SIGNATURE:
 		return (*C.OSSL_ALGORITHM)(unsafe.Pointer(&C.gofips_sig_algorithms[0]))
+	case C.OSSL_OP_KEM:
+		return (*C.OSSL_ALGORITHM)(unsafe.Pointer(&C.gofips_kem_algorithms[0]))
 	}
 	return nil
 }

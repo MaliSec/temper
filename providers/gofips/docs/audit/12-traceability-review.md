@@ -33,6 +33,7 @@ last_updated: 2026-12-23
 | AES modes, generated GCM nonces, short SHA-2, `fips=yes` as the default query (03) | aes_sha2.c, gcm_general_test.go | E-47 |
 | Every validated algorithm is served or explained (03) | approved_coverage.c, approved-algorithms.txt | E-47 |
 | CMAC, KBKDF and cSHAKE through the module; ten approved hashes in HMAC, HKDF and PBKDF2 (03) | cmac_kdf.c, cmac_test.go | E-50 |
+| EC curves, ECDSA hashes, Ed25519, ML-KEM, and their TLS groups (03, 08) | curves_mlkem.c, curves_mlkem_test.go | E-49 |
 | Release evidence is from the shipped provider, both architectures | evidence bundle, gofips-shipped.txt | E-43 |
 | arm64 native suites; qemu record functional only (10) | suites-aarch64/, arm64-evidence.txt | E-41, E-12 |
 | RAND reaches module DRBG, fips140=on (11) | source + logs | E-10, E-09 |
@@ -112,6 +113,11 @@ for mode in on only; do
   (cd providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode \
     go test -ldflags=-checklinkname=0 -count=1 -run '^TestCMACKDF' -v .)
 done
+
+# EC curves, ECDSA hashes, Ed25519 and ML-KEM (E-49)
+cc providers/gofips/testdata/curves_mlkem.c -o curves_mlkem \
+  $(pkg-config --cflags --libs openssl)
+GODEBUG=fips140=on ./curves_mlkem <dir-with-gofips.so>
 
 # SSL_CTX_new mechanism reproduction (E-27)
 cc providers/gofips/docs/audit/ctxtest.c -o ctxtest \
