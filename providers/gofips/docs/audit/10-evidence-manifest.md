@@ -19,7 +19,7 @@ the release commit:
   against the shipped `gofips.so` from the release's `temper-gofips`
   package (`gofips-shipped.txt` gives its digest and build marker): C
   acceptance, differential, regtest, GCM lifecycle and caller contract,
-  TLS 1.3 and TLS 1.2, SHA-3/PBKDF2, RSA/P-384, RSA signing, EC boundary,
+  TLS 1.3 and TLS 1.2, SHA-3/PBKDF2, RSA/P-384, RSA signing, CMAC/KBKDF, EC boundary,
   panic containment, parameter handling. The Node integration, interop,
   X509 and legacy-constructor runners build their own provider, with the
   debug tracing or poisoned variants their checks need. The Go unit tests,
@@ -70,7 +70,7 @@ program output is changed.
 | E-21 | Artifact digests | artifact-digests.txt |
 | E-22 | TLS 1.3 over loopback TCP | tls_tcp_handshake.c + tls-tcp-handshake-host.log: gofips on both ends, client and server on separate threads |
 | E-23 | ELF no-libcrypto proof | provider README "soname-agnostic" section + E-14 readelf line |
-| E-24 | Source review | provider.go, tls.go, tls12.go, gcm_tls13.go, gcm_general.go, aesmodes.go, sha2_short.go, hmac_pkey.go, kdf_sha3.go, rsa.go, algid.go, dispatch.c, aes_sha2_dispatch.c, dispatch_abi_compat.h, README.md |
+| E-24 | Source review | provider.go, tls.go, tls12.go, gcm_tls13.go, gcm_general.go, aesmodes.go, sha2_short.go, hmac_pkey.go, kdf_sha3.go, cmac.go, cmac_module.go, cshake.go, rsa.go, algid.go, dispatch.c, aes_sha2_dispatch.c, dispatch_cmac_kdf.c, dispatch_abi_compat.h, README.md |
 | E-25 | In-image TLS bench | bench-control-amd64.log + bench-gofips-amd64.log |
 | E-26 | CI workflows | .github/workflows/temper-build.yml, gofips-suites.yml |
 | E-27 | SSL_CTX_new with valid and invalid module paths | ctx-mechanism-run.txt (+ docs/audit/ctxtest.c) |
@@ -94,3 +94,4 @@ program output is changed.
 | E-45 | The config's gofips preference | config_pref.c in the capture matrix (OpenSSL 3.0.13, 3.5, 3.6.5, 4.0.3), with the config the images ship: SHA-1 and SHA-256 resolve to gofips, MD5 computes nothing (OpenSSL 3: gofips's refused row; OpenSSL 4: not registered), PEM private and public keys load |
 | E-46 | RSA signing, TLS with RSA certificates, certificate signing | rsa_sign.c + rsa_siggen_kat.h + rsa_test.go + rsa-sign-run.log, fips140=on and only: PKCS#1 v1.5 signatures equal NIST CAVP's SigGen vectors (2048 and 3072 bits) and the default provider's (2048, 3072, 4096), PSS signatures verify in the default provider and the reverse; PEM, DER and by-value import, export, dup and checks; the refusals of page 03; TLS 1.3 and 1.2 with RSA and RSA-PSS certificates, gofips as server and as client with a certificate; certificates, requests and CRLs signed with RSA, RSA-PSS, P-256 and P-384 keys verify in both providers, with the default provider's algorithm identifiers; rsa_test.go, built from the source and not the shipped `gofips.so`: the module's service indicator reports each kind of signature served as approved. tests/smoke-fips.sh: Node and Python servers with an RSA certificate |
 | E-47 | AES modes, GCM nonces, SHA-2, and coverage of the validated algorithms | aes_sha2.c + gcm_general_test.go + aes-sha2-run.log, fips140=on and only: AES-CBC and AES-CTR at every key size equal the default provider's at every call, padding on and off, through copies and re-inits; GCM under generated nonces decrypts in the default provider; decryption with the tag before and after the data, tag lengths, forged tags; SHA-224, SHA-512/224 and SHA-512/256; a context whose default query is `fips=yes`; the module's service indicator reports each service approved. approved_coverage.c + approved-algorithms.txt: every SP Table 6 algorithm is served or explained |
+| E-50 | CMAC, KBKDF, cSHAKE, and the approved hashes in HMAC, HKDF and PBKDF2 | cmac_kdf.c + cmac_test.go + cmac-kdf-run.log, fips140=on and only: CMAC equals the SP 800-38B examples and the default provider's, streamed and in one call, for messages of 0 to 80 bytes and at the 64 KiB limit; KBKDF equals the default provider's (OpenSSL 3.0: SP 800-108 computed from its CMAC, as its KBKDF has no 16-bit counter); HMAC, HKDF and PBKDF2 equal it with all ten approved hashes; cSHAKE equals the SP 800-185 examples, the default provider's KMAC and, on OpenSSL 4, its cSHAKE; the refusals of page 03; cmac_test.go, built from the source and not the shipped `gofips.so`: the module's service indicator reports each service as approved |

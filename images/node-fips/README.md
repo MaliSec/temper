@@ -34,7 +34,7 @@ Changing either one, or loading another provider (including with
 | Area | Algorithms |
 |---|---|
 | Hashes | SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, SHA-512/256, SHA3-224/256/384/512, SHAKE128, SHAKE256 |
-| MACs | HMAC with SHA-256, SHA-384, SHA-512 or a SHA-3 hash (keys of 112 bits or more) |
+| MACs | HMAC with a SHA-2 or SHA-3 hash (keys of 112 bits or more) |
 | Key derivation | HKDF (see "APIs that bypass the provider"), PBKDF2 (salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3) |
 | Elliptic curve | P-256 and P-384: key generation, ECDH, ECDSA sign and verify (SHA-256, SHA-384, SHA-512) |
 | RSA | Signatures only: sign and verify, PKCS#1 v1.5 and PSS, SHA-256/384/512; signing with keys of 2048, 3072 or 4096 bits, verification with keys of 2048 bits or more |

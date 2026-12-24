@@ -193,6 +193,20 @@ jobs:
           done
           [ "$(grep -c 'RSASIGN: ALL PASS' /tmp/gofips-rsa-sign.log)" = 2 ]
 
+      - name: CMAC, KBKDF, cSHAKE and the approved hashes in HMAC, HKDF and PBKDF2 (fips140=on and only)
+        run: |
+          set -o pipefail
+          cc -o /tmp/cmac_kdf providers/gofips/testdata/cmac_kdf.c \
+            $(pkg-config --cflags openssl) $(pkg-config --libs openssl)
+          for mode in on only; do
+            GODEBUG=fips140=$mode /tmp/cmac_kdf /tmp/modematrix 2>&1 | tee -a /tmp/gofips-cmac-kdf.log
+            # The module's service indicator for each service.
+            (cd providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false \
+              -ldflags=-checklinkname=0 -count=1 -run '^TestCMACKDF' -v .) 2>&1 | tee -a /tmp/gofips-cmac-kdf.log
+          done
+          [ "$(grep -c 'CMACKDF: ALL PASS' /tmp/gofips-cmac-kdf.log)" = 2 ]
+          [ "$(grep -c '^--- PASS: TestCMACKDF' /tmp/gofips-cmac-kdf.log)" = 8 ]
+
       - name: TLS 1.2 KDF, GCM records, handshakes and refusals (fips140=on and only)
         run: |
           set -o pipefail
@@ -390,6 +404,7 @@ jobs:
             /tmp/gofips-sha3-pbkdf2.log
             /tmp/gofips-rsa-p384.log
             /tmp/gofips-rsa-sign.log
+            /tmp/gofips-cmac-kdf.log
             /tmp/gofips-tls12.log
             /tmp/gofips-aes-sha2.log
             /tmp/gofips-dual-openssl.log

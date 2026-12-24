@@ -60,6 +60,50 @@ int main(int argc, char **argv) {
     EVP_MAC_CTX_free(mc);
     EVP_MAC_free(mac);
 
+    /* ---- cmac family ---- */
+    EVP_MAC *cmac = EVP_MAC_fetch(G, "CMAC", NULL);
+    EVP_MAC_CTX *cm = EVP_MAC_CTX_new(cmac);
+    unsigned char cmo[16];
+    size_t cml = 0;
+    OSSL_PARAM cp[3] = { OSSL_PARAM_construct_utf8_string("cipher", "AES-128-CBC", 0),
+                         OSSL_PARAM_construct_octet_string("key", NULL, 16),
+                         OSSL_PARAM_construct_end() };
+    PROBE("cmac update before init", EVP_MAC_update(cm, (const unsigned char *)"a", 1));
+    PROBE("cmac init nil key param with a size", EVP_MAC_init(cm, NULL, 0, cp));
+    cp[1] = OSSL_PARAM_construct_end();
+    PROBE("cmac init short key", EVP_MAC_init(cm, (const unsigned char *)"ab", 2, cp));
+    PROBE("cmac init, update nil", EVP_MAC_init(cm, (const unsigned char *)"0123456789abcdef", 16, cp) && EVP_MAC_update(cm, NULL, 4));
+    PROBE("cmac final small buffer", EVP_MAC_final(cm, cmo, &cml, 4));
+    PROBE("cmac final twice", EVP_MAC_final(cm, cmo, &cml, 16) && EVP_MAC_final(cm, cmo, &cml, 16));
+    EVP_MAC_CTX_free(cm);
+    EVP_MAC_free(cmac);
+
+    /* ---- kbkdf family ---- */
+    EVP_KDF *kbk = EVP_KDF_fetch(G, "KBKDF", NULL);
+    EVP_KDF_CTX *kbc = EVP_KDF_CTX_new(kbk);
+    unsigned char kbo[32];
+    OSSL_PARAM kbp[2] = { OSSL_PARAM_construct_octet_string("info", NULL, 12), OSSL_PARAM_construct_end() };
+    PROBE("kbkdf derive with nothing set", EVP_KDF_derive(kbc, kbo, 32, NULL));
+    PROBE("kbkdf derive nil key buf", EVP_KDF_derive(kbc, NULL, 32, NULL));
+    PROBE("kbkdf nil info with a size", EVP_KDF_CTX_set_params(kbc, kbp));
+    kbp[0] = OSSL_PARAM_construct_utf8_string("cipher", NULL, 4);
+    PROBE("kbkdf nil cipher name", EVP_KDF_CTX_set_params(kbc, kbp));
+    kbp[0] = OSSL_PARAM_construct_int("use-l", NULL);
+    PROBE("kbkdf nil use-l", EVP_KDF_CTX_set_params(kbc, kbp));
+    EVP_KDF_CTX_free(kbc);
+    EVP_KDF_free(kbk);
+
+    /* ---- cshake family ---- */
+    EVP_MD *csh = EVP_MD_fetch(G, "CSHAKE-128", NULL);
+    EVP_MD_CTX *csm = EVP_MD_CTX_new();
+    unsigned char cso[32];
+    OSSL_PARAM csp[2] = { OSSL_PARAM_construct_utf8_string("customization", NULL, 9), OSSL_PARAM_construct_end() };
+    PROBE("cshake nil customization with a size", EVP_DigestInit_ex(csm, csh, NULL) && EVP_MD_CTX_set_params(csm, csp));
+    PROBE("cshake update nil-in zerolen", EVP_DigestUpdate(csm, NULL, 0));
+    PROBE("cshake output too long", EVP_DigestFinalXOF(csm, cso, 1 << 20));
+    EVP_MD_CTX_free(csm);
+    EVP_MD_free(csh);
+
     /* ---- kdf family ---- */
     EVP_KDF *kdf = EVP_KDF_fetch(G, "HKDF", NULL);
     EVP_KDF_CTX *kc = EVP_KDF_CTX_new(kdf);

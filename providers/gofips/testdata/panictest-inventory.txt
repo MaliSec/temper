@@ -31,6 +31,31 @@ cipher-gcm256: 16 exports
   gofips_cipher_set_ctx_params
   gofips_cipher_settable_ctx_params
   gofips_cipher_update
+cmac: 10 exports
+  gofips_cmac_dupctx
+  gofips_cmac_final
+  gofips_cmac_freectx
+  gofips_cmac_get_ctx_params
+  gofips_cmac_gettable_ctx_params
+  gofips_cmac_init
+  gofips_cmac_newctx
+  gofips_cmac_set_ctx_params
+  gofips_cmac_settable_ctx_params
+  gofips_cmac_update
+cshake: 13 exports
+  gofips_cshake_128_get_params
+  gofips_cshake_128_newctx
+  gofips_cshake_256_get_params
+  gofips_cshake_256_newctx
+  gofips_cshake_dupctx
+  gofips_cshake_final
+  gofips_cshake_freectx
+  gofips_cshake_get_ctx_params
+  gofips_cshake_gettable_ctx_params
+  gofips_cshake_init
+  gofips_cshake_set_ctx_params
+  gofips_cshake_settable_ctx_params
+  gofips_cshake_update
 digest-sha1: 10 exports
   gofips_digest1_dupctx
   gofips_digest1_final
@@ -98,6 +123,16 @@ hmac-sig: 6 exports
   gofips_hmac_sig_dupctx
   gofips_hmac_sig_freectx
   gofips_hmac_sig_newctx
+kbkdf: 9 exports
+  gofips_kbkdf_derive
+  gofips_kbkdf_dupctx
+  gofips_kbkdf_freectx
+  gofips_kbkdf_get_ctx_params
+  gofips_kbkdf_gettable_ctx_params
+  gofips_kbkdf_newctx
+  gofips_kbkdf_reset
+  gofips_kbkdf_set_ctx_params
+  gofips_kbkdf_settable_ctx_params
 kdf: 11 exports
   gofips_kdf_derive
   gofips_kdf_dupctx

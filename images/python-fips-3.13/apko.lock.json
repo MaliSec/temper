@@ -672,22 +672,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/x86_64/temper-gofips-0.1.0-r4.apk",
-        "version": "0.1.0-r4",
+        "url": "packages/x86_64/temper-gofips-0.1.0-r5.apk",
+        "version": "0.1.0-r5",
         "architecture": "x86_64",
         "signature": {
           "range": "bytes=0-645",
-          "checksum": "sha1-0mJL5ZE3+tBxg3deKdokClYQih0="
+          "checksum": "sha1-tUhQirRuOWF1jb1sHBlUgoXAhtU="
         },
         "control": {
-          "range": "bytes=646-2405",
-          "checksum": "sha1-wkHkMe3+P+RZOG0fvBV77OUn3so="
+          "range": "bytes=646-2407",
+          "checksum": "sha1-m9aLHIFxfbE6c4NJAhyfA6Lv/VE="
         },
         "data": {
-          "range": "bytes=2406-3144660",
-          "checksum": "sha256-s0FIvdVIFiKRcsOrMwtZJCfQoy/lRp7j2Or+FPon4r8="
+          "range": "bytes=2408-3193420",
+          "checksum": "sha256-eOz4RGpXevlCW/zOwUD92fF3nViA/5o9LHMlWUI9bl0="
         },
-        "checksum": "Q1wkHkMe3+P+RZOG0fvBV77OUn3so="
+        "checksum": "Q1m9aLHIFxfbE6c4NJAhyfA6Lv/VE="
       },
       {
         "name": "temper-python-3.13-fips",
@@ -1356,22 +1356,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/aarch64/temper-gofips-0.1.0-r4.apk",
-        "version": "0.1.0-r4",
+        "url": "packages/aarch64/temper-gofips-0.1.0-r5.apk",
+        "version": "0.1.0-r5",
         "architecture": "aarch64",
         "signature": {
           "range": "bytes=0-645",
-          "checksum": "sha1-y6lpDLFuYv85uIL+8+V+XFMjgu0="
+          "checksum": "sha1-+8O3S2E+vNE/c38OGMWjafiSizQ="
         },
         "control": {
           "range": "bytes=646-2414",
-          "checksum": "sha1-pberBlg0opUx64RPp7TSMMkBhgI="
+          "checksum": "sha1-bSk+NPIXxJtjNUBLutxWrt19Y7k="
         },
         "data": {
-          "range": "bytes=2415-2881853",
-          "checksum": "sha256-pLdOv2qAmCjmw0Opirlu6LqRhTdEVwPAIO/S2JyKzy8="
+          "range": "bytes=2415-2922449",
+          "checksum": "sha256-Et4hYUZp8tjtHgkoaV4l9zYIyQ0jiu02/tzroudEUVs="
         },
-        "checksum": "Q1pberBlg0opUx64RPp7TSMMkBhgI="
+        "checksum": "Q1bSk+NPIXxJtjNUBLutxWrt19Y7k="
       },
       {
         "name": "temper-python-3.13-fips",

@@ -31,12 +31,18 @@ import (
 // other hash as non-approved for these services.
 func approvedDigest(name string) (func() hash.Hash, bool) {
 	switch strings.ToUpper(name) {
+	case "SHA2-224", "SHA-224", "SHA224", "2.16.840.1.101.3.4.2.4":
+		return sha256.New224, true
 	case "SHA2-256", "SHA-256", "SHA256", "2.16.840.1.101.3.4.2.1":
 		return sha256.New, true
 	case "SHA2-384", "SHA-384", "SHA384", "2.16.840.1.101.3.4.2.2":
 		return sha512.New384, true
 	case "SHA2-512", "SHA-512", "SHA512", "2.16.840.1.101.3.4.2.3":
 		return sha512.New, true
+	case "SHA2-512/224", "SHA-512/224", "SHA512-224", "2.16.840.1.101.3.4.2.5":
+		return sha512.New512_224, true
+	case "SHA2-512/256", "SHA-512/256", "SHA512-256", "2.16.840.1.101.3.4.2.6":
+		return sha512.New512_256, true
 	case "SHA3-224", "2.16.840.1.101.3.4.2.7":
 		return func() hash.Hash { return sha3.New224() }, true
 	case "SHA3-256", "2.16.840.1.101.3.4.2.8":

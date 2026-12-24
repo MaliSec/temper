@@ -321,6 +321,9 @@ const OSSL_DISPATCH gofips_shake_256_dispatch[] = {
 extern const OSSL_DISPATCH gofips_sha224_dispatch[];
 extern const OSSL_DISPATCH gofips_sha512_224_dispatch[];
 extern const OSSL_DISPATCH gofips_sha512_256_dispatch[];
+/* CMAC, KBKDF and cSHAKE (dispatch_cmac_kdf.c) */
+extern const OSSL_DISPATCH gofips_cmac_dispatch[], gofips_kbkdf_dispatch[],
+    gofips_cshake_128_dispatch[], gofips_cshake_256_dispatch[];
 
 const OSSL_ALGORITHM gofips_digest_algorithms[] = {
     /* Algorithm names here and below match the default provider's
@@ -366,6 +369,10 @@ const OSSL_ALGORITHM gofips_digest_algorithms[] = {
      "SHAKE-128 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"SHAKE-256:SHAKE256:2.16.840.1.101.3.4.2.12", "provider=gofips,fips=yes", gofips_shake_256_dispatch,
      "SHAKE-256 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"CSHAKE-128:CSHAKE128", "provider=gofips,fips=yes", gofips_cshake_128_dispatch,
+     "cSHAKE-128 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"CSHAKE-256:CSHAKE256", "provider=gofips,fips=yes", gofips_cshake_256_dispatch,
+     "cSHAKE-256 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
 };
 
@@ -739,6 +746,8 @@ const OSSL_DISPATCH gofips_mac_dispatch[] = {
 const OSSL_ALGORITHM gofips_mac_algorithms[] = {
     {"HMAC", "provider=gofips,fips=yes", gofips_mac_dispatch,
      "HMAC-SHA2 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"CMAC", "provider=gofips,fips=yes", gofips_cmac_dispatch,
+     "AES-CMAC (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
 };
 
@@ -858,6 +867,8 @@ const OSSL_ALGORITHM gofips_kdf_algorithms[] = {
      "TLS 1.3 key-schedule KDF: module HKDF service (crypto/hkdf, CMVP #5247) plus RFC 8446 section 7.1 label framing; not a separate TLS13-KDF service row"},
     {"TLS1-PRF", "provider=gofips,fips=yes", gofips_tls1prf_dispatch,
      "TLS 1.2 KDF, SP 800-135, SHA-256/384/512, extended master secret required (Go Cryptographic Module v1.0.0, CMVP #5247)"},
+    {"KBKDF", "provider=gofips,fips=yes", gofips_kbkdf_dispatch,
+     "SP 800-108 counter mode with CMAC-AES, one fixed format (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
 };
 

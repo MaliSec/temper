@@ -42,7 +42,7 @@ implementations) are outside it too.
 | Area | Algorithms |
 |---|---|
 | `hashlib` | `sha224`, `sha256`, `sha384`, `sha512`, `sha512_224`, `sha512_256`, `sha3_224/256/384/512`, `shake_128`, `shake_256` |
-| `hmac` | `hmac.new`, `hmac.digest`: SHA-256, SHA-384, SHA-512 or a SHA-3 hash, keys of 112 bits or more |
+| `hmac` | `hmac.new`, `hmac.digest`: SHA-2 or SHA-3 hash, keys of 112 bits or more |
 | `hashlib.pbkdf2_hmac` | salt of 128 bits or more, derived key of 112 bits or more, SHA-2 or SHA-3 |
 | `ssl` | TLS 1.3, and TLS 1.2 with AES-GCM and the extended master secret; see below |
 
