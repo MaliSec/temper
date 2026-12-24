@@ -14,7 +14,7 @@ are shared, so treat any single run as indicative.
 ## In-image TLS benchmark
 
 `run-tls-bench.sh` runs `node-tls-bench.js` in the Temper node image
-(Node 26.13.1, OpenSSL 4.0.3): gofips-only config versus a
+(Node 26.15.1, OpenSSL 4.0.5): gofips-only config versus a
 default-provider control, identical surfaces (TLS 1.3, ECDSA P-256,
 AES-256-GCM-SHA384, prime256v1, SSL_OP_NO_TICKET), 3 rounds each,
 medians across rounds (E-25). The concurrent phase runs 100 handshakes,
