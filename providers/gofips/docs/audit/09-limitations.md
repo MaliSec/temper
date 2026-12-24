@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # 09 Limitations
@@ -164,6 +164,13 @@ last_updated: 2026-12-23
   the exclusive-FIPS gate is the build stamp plus `crypto/fips140.Enabled()`
   cross-checked against `GODEBUG` (E-24). Re-verify the gate on any
   toolchain upgrade.
+- Signal handlers: Go requires every handler in the process to be installed
+  with `SA_ONSTACK`. One without it can run on a small goroutine stack and
+  crash the process. ClickHouse 26.8's sampling profilers install such a
+  handler, and long queries that use gofips then crash the server. Set
+  `query_profiler_real_time_period_ns` and `query_profiler_cpu_time_period_ns`
+  to 0 in the user profile, and `global_profiler_real_time_period_ns` and
+  `global_profiler_cpu_time_period_ns` to 0 in the server config.
 
 ## CI
 

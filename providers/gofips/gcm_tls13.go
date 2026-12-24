@@ -137,6 +137,11 @@ func (t *tls13GCM) call(fn func()) (err error) {
 // module would refuse it with a panic. The binding enforcement is still
 // the module's: nothing reaches the wire without passing its check.
 func (t *tls13GCM) Seal(nonce, plaintext, aad []byte) ([]byte, error) {
+	return t.SealTo(nil, nonce, plaintext, aad)
+}
+
+// SealTo is Seal into scratch, which must not overlap the plaintext.
+func (t *tls13GCM) SealTo(scratch, nonce, plaintext, aad []byte) ([]byte, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.broken || t.retired {
@@ -154,7 +159,7 @@ func (t *tls13GCM) Seal(nonce, plaintext, aad []byte) ([]byte, error) {
 		return nil, errTLS13Counter
 	}
 	var out []byte
-	if err := t.call(func() { out = t.aead.Seal(nil, s, plaintext, aad) }); err != nil {
+	if err := t.call(func() { out = t.aead.Seal(scratch[:0], s, plaintext, aad) }); err != nil {
 		return nil, err
 	}
 	t.next = n + 1
@@ -165,6 +170,11 @@ func (t *tls13GCM) Seal(nonce, plaintext, aad []byte) ([]byte, error) {
 // needs no counter rule (a repeated nonce on Open reveals nothing); the
 // nonce still has to fit the mask.
 func (t *tls13GCM) Open(nonce, ciphertext, aad []byte) ([]byte, error) {
+	return t.OpenTo(nil, nonce, ciphertext, aad)
+}
+
+// OpenTo is Open into dst, which may be ciphertext[:0].
+func (t *tls13GCM) OpenTo(dst, nonce, ciphertext, aad []byte) ([]byte, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.broken || t.retired {
@@ -180,7 +190,7 @@ func (t *tls13GCM) Open(nonce, ciphertext, aad []byte) ([]byte, error) {
 	}
 	var out []byte
 	var openErr error
-	if err := t.call(func() { out, openErr = t.aead.Open(nil, s, ciphertext, aad) }); err != nil {
+	if err := t.call(func() { out, openErr = t.aead.Open(dst, s, ciphertext, aad) }); err != nil {
 		return nil, err
 	}
 	return out, openErr

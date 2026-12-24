@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # 01 Executive architecture
@@ -61,7 +61,8 @@ does execute data handling around those calls: PKCS#7 padding for AES-CBC
 (spec-defined framing over the module's HKDF service), EC scalar
 validation (ScalarBaseMult over the module's EC arithmetic, fail-closed
 at import/export), the comparison of an expanded ML-KEM key with its seed,
-the concatenation of the two halves of a TLS hybrid key share, and record-buffer placement for the one-shot AEAD
+the concatenation of the two halves of a TLS hybrid key share, collecting
+short SHA-2 input before the module hashes it, and record-buffer placement for the one-shot AEAD
 model. These are adapter plumbing over the module's primitives, not
 module services.
 

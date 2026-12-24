@@ -1,6 +1,3 @@
-cipher-128: 2 exports
-  gofips_cipher128_get_params
-  gofips_cipher128_newctx
 cipher-cbc-ctr: 12 exports
   gofips_aesmode_cipher
   gofips_aesmode_decrypt_init
@@ -14,9 +11,7 @@ cipher-cbc-ctr: 12 exports
   gofips_aesmode_set_ctx_params
   gofips_aesmode_settable_ctx_params
   gofips_aesmode_update
-cipher-gcm256: 16 exports
-  gofips_cipher192_get_params
-  gofips_cipher192_newctx
+cipher-gcm: 9 exports
   gofips_cipher_cipher
   gofips_cipher_decrypt_init
   gofips_cipher_dupctx
@@ -24,12 +19,7 @@ cipher-gcm256: 16 exports
   gofips_cipher_final
   gofips_cipher_freectx
   gofips_cipher_get_ctx_params
-  gofips_cipher_get_params
-  gofips_cipher_gettable_ctx_params
-  gofips_cipher_gettable_params
-  gofips_cipher_newctx
   gofips_cipher_set_ctx_params
-  gofips_cipher_settable_ctx_params
   gofips_cipher_update
 cmac: 10 exports
   gofips_cmac_dupctx
@@ -67,45 +57,13 @@ digest-sha1: 10 exports
   gofips_digest1_newctx
   gofips_digest1_settable_ctx_params
   gofips_digest1_update
-digest-sha2-short: 5 exports
-  gofips_sha2short_dupctx
-  gofips_sha2short_final
-  gofips_sha2short_freectx
-  gofips_sha2short_init
-  gofips_sha2short_update
-digest-sha256: 10 exports
-  gofips_digest_dupctx
-  gofips_digest_final
-  gofips_digest_freectx
+digest-sha2: 6 exports
   gofips_digest_get_ctx_params
-  gofips_digest_get_params
-  gofips_digest_gettable_ctx_params
-  gofips_digest_init
-  gofips_digest_newctx
-  gofips_digest_settable_ctx_params
-  gofips_digest_update
-digest-sha384: 10 exports
-  gofips_digest384_dupctx
-  gofips_digest384_final
-  gofips_digest384_freectx
-  gofips_digest384_get_ctx_params
-  gofips_digest384_get_params
-  gofips_digest384_gettable_ctx_params
-  gofips_digest384_init
-  gofips_digest384_newctx
-  gofips_digest384_settable_ctx_params
-  gofips_digest384_update
-digest-sha512: 10 exports
-  gofips_digest512_dupctx
-  gofips_digest512_final
-  gofips_digest512_freectx
-  gofips_digest512_get_ctx_params
-  gofips_digest512_get_params
-  gofips_digest512_gettable_ctx_params
-  gofips_digest512_init
-  gofips_digest512_newctx
-  gofips_digest512_settable_ctx_params
-  gofips_digest512_update
+  gofips_sha2_ctx_dup
+  gofips_sha2_ctx_final
+  gofips_sha2_ctx_free
+  gofips_sha2_ctx_init
+  gofips_sha2_ctx_update
 ed25519-keymgmt: 14 exports
   gofips_ed25519_keymgmt_dup
   gofips_ed25519_keymgmt_export

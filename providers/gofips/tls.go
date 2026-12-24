@@ -1,7 +1,6 @@
 package main
 
-// tls.go, TLS-surface operations for the gofips provider: SHA-1/256/384/512,
-// HMAC, HKDF, TLS13-KDF, AES-GCM (non-streaming, see below), AES-128/256-CBC,
+// tls.go, TLS-surface operations for the gofips provider: SHA-1, HMAC, HKDF, TLS13-KDF, AES-GCM (non-streaming, see below), AES-128/256-CBC,
 // EC key management, ECDH key exchange, and ECDSA signatures.
 // Approved operations route to the Go Cryptographic Module (CMVP #5247);
 // SHA-1 (fips=no) does not. GCM record protection goes through
@@ -10,7 +9,7 @@ package main
 // Exclusive-routing design: unregistered algorithms fail closed (the
 // default provider is absent in the gofips-only config).
 //
-// SHA-3, SHAKE and PBKDF2 are in kdf_sha3.go, RSA in rsa.go, the EC curves
+// SHA-2 is in sha2.go, SHA-3, SHAKE and PBKDF2 are in kdf_sha3.go, RSA in rsa.go, the EC curves
 // and ECDSA hashes in ec_curves.go, Ed25519 in ed25519.go, ML-KEM in mlkem.go.
 // Not registered (fetch fails closed): ChaCha20-Poly1305, X25519, DH/FFDHE,
 // DSA, ML-KEM-512.
@@ -30,6 +29,7 @@ package main
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
 // #include "dispatch_abi_compat.h"
+// #include "cipher_state.h"
 // extern const OSSL_PARAM gofips_sig_gettable_tbl[5];
 // extern const OSSL_PARAM gofips_sig_settable_tbl[4];
 // extern const OSSL_PARAM gofips_ec_import_types[4];
@@ -56,62 +56,57 @@ import (
 	"maps"
 	"math/big"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
 // ---- context registry helper ----
 
+// The registry is split by id so that threads working on different contexts
+// rarely wait for each other.
+const regShards = 64
+
 type regBucket struct {
-	mu      sync.Mutex
-	nextID  uint64
+	mu      sync.RWMutex
 	entries map[uint64]interface{}
+	_       [96]byte // keep neighbouring locks off one cache line
 }
 
-var regShared = &regBucket{nextID: 1, entries: map[uint64]interface{}{}}
+var (
+	regShared [regShards]regBucket
+	regLastID atomic.Uint64
+)
 
 func regPut(v interface{}) uint64 {
-	regShared.mu.Lock()
-	defer regShared.mu.Unlock()
-	id := regShared.nextID
-	regShared.nextID++
-	regShared.entries[id] = v
+	id := regLastID.Add(1)
+	b := &regShared[id%regShards]
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.entries == nil {
+		b.entries = map[uint64]interface{}{}
+	}
+	b.entries[id] = v
 	return id
 }
 
 func regGet(id uint64) interface{} {
-	regShared.mu.Lock()
-	defer regShared.mu.Unlock()
-	return regShared.entries[id]
+	b := &regShared[id%regShards]
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.entries[id]
 }
 
 func regDel(id uint64) {
-	regShared.mu.Lock()
-	defer regShared.mu.Unlock()
-	delete(regShared.entries, id)
+	b := &regShared[id%regShards]
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.entries, id)
 }
 
 // ---- typed, nil-safe registry accessors ----
 // (regGet returns interface{}; a missing id yields nil, and a direct type
 // assertion `nil.(*T)` panics. Every accessor below asserts only when the
 // entry exists.)
-
-func regGetSha384(id uint64) *sha384Ctx {
-	v := regGet(id)
-	if v == nil {
-		return nil
-	}
-	r, _ := v.(*sha384Ctx)
-	return r
-}
-
-func regGetSha512(id uint64) *sha512Ctx {
-	v := regGet(id)
-	if v == nil {
-		return nil
-	}
-	r, _ := v.(*sha512Ctx)
-	return r
-}
 
 func regGetHmac(id uint64) *hmacCtx {
 	v := regGet(id)
@@ -229,32 +224,6 @@ func hashClone(src hash.Hash) hash.Hash {
 		return nil
 	}
 	return dst
-}
-
-// gofips_digest_dupctx, SHA-256 dupctx (the sha256 registry lives in
-// provider.go: ctxGet/ctxNewWith). Required by EVP_MD_CTX_copy_ex, the
-// TLS 1.3 transcript-hash path copies the digest context.
-//
-//export gofips_digest_dupctx
-func gofips_digest_dupctx(src C.uint64_t) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		s := ctxGet(uint64(src))
-		if s == nil {
-			return 0
-		}
-		// The registry's narrow Write/Sum interface is implemented by the same
-		// concrete digest, which also implements hash.Hash, recover it.
-		var clone hash.Hash
-		withLock(&s.mu, func() {
-			if hh, ok := s.h.(hash.Hash); ok {
-				clone = hashClone(hh)
-			}
-		})
-		if clone == nil {
-			return 0
-		}
-		return C.uint64_t(ctxNewWith(clone))
-	})
 }
 
 // ---- SHA-1 digest op (OSSL_OP_DIGEST) ----
@@ -416,304 +385,6 @@ func gofips_digest1_gettable_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) *
 
 //export gofips_digest1_settable_ctx_params
 func gofips_digest1_settable_ctx_params(dctx, provctx unsafe.Pointer) *C.OSSL_PARAM {
-	_, _ = dctx, provctx
-	return nil // no settable parameters
-}
-
-// ---- SHA-384 digest op (OSSL_OP_DIGEST) ----
-
-type sha384Ctx struct {
-	mu sync.Mutex
-	h  hash.Hash
-}
-
-//export gofips_digest384_newctx
-func gofips_digest384_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		_ = provctx
-		return C.uint64_t(regPut(&sha384Ctx{h: sha512.New384()}))
-	})
-}
-
-//export gofips_digest384_init
-func gofips_digest384_init(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest384_initOp(dctx, params) })
-}
-
-func digest384_initOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = params
-	ctx := regGetSha384(uint64(dctx))
-	if ctx == nil {
-		return 0
-	}
-	withLock(&ctx.mu, func() {
-		ctx.h = sha512.New384()
-	})
-	return 1
-}
-
-//export gofips_digest384_update
-func gofips_digest384_update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return digest384Update(dctx, in, inl) })
-}
-
-func digest384Update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	dbg("digest384_update id=%d inl=%d", int64(dctx), int(inl))
-	ctx := regGetSha384(uint64(dctx))
-	if ctx == nil || (in == nil && inl > 0) {
-		return 0
-	}
-	b := unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))
-	if debugEnabled && len(b) >= 4 {
-		head := b
-		if len(head) > 8 {
-			head = head[:8]
-		}
-		chunkSum := sha256.Sum256(b)
-		if inl <= 700 {
-			dbg("digest384_update FULL id=%d inl=%d data=%x sum=%x", int64(dctx), int(inl), b, chunkSum[:8])
-		} else {
-			dbg("digest384_update id=%d inl=%d head=%x tail=%x chunksum=%x", int64(dctx), int(inl), head, b[len(b)-4:], chunkSum[:8])
-		}
-	}
-	withLock(&ctx.mu, func() { _, _ = ctx.h.Write(b) })
-	return 1
-}
-
-//export gofips_digest384_final
-func gofips_digest384_final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	return opGuard(func() C.int { return digest384Final(dctx, out, outl, outsz) })
-}
-
-func digest384Final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	ctx := regGetSha384(uint64(dctx))
-	if ctx == nil || out == nil || outl == nil || outsz < 48 {
-		return 0
-	}
-	var sum []byte
-	withLock(&ctx.mu, func() { sum = ctx.h.Sum(nil) })
-	if len(sum) != 48 {
-		return 0
-	}
-	if debugEnabled {
-		dbg("digest384_final id=%d sum=%x", int64(dctx), sum)
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), 48), sum)
-	*outl = 48
-	recordOp("digest")
-	return 1
-}
-
-//export gofips_digest384_dupctx
-func gofips_digest384_dupctx(src C.uint64_t) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		dbg("digest384_dupctx src=%d", int64(src))
-		s := regGetSha384(uint64(src))
-		if s == nil {
-			dbg("digest384_dupctx: nil src")
-			return 0
-		}
-		var clone hash.Hash
-		withLock(&s.mu, func() { clone = hashClone(s.h) })
-		if clone == nil {
-			dbg("digest384_dupctx: clone failed")
-			return 0
-		}
-		return C.uint64_t(regPut(&sha384Ctx{h: clone}))
-	})
-}
-
-//export gofips_digest384_freectx
-func gofips_digest384_freectx(dctx C.uint64_t) {
-	if ctx := regGetSha384(uint64(dctx)); ctx != nil {
-		withLock(&ctx.mu, func() {
-			ctx.h = nil
-		})
-	}
-	regDel(uint64(dctx))
-}
-
-//export gofips_digest384_get_params
-func gofips_digest384_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest384_get_paramsOp(params) })
-}
-
-func digest384_get_paramsOp(params *C.OSSL_PARAM) C.int {
-	return digestParams(params, 48, 128)
-}
-
-//export gofips_digest384_get_ctx_params
-func gofips_digest384_get_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest384_get_ctx_paramsOp(dctx, params) })
-}
-
-func digest384_get_ctx_paramsOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = dctx
-	return digestParams(params, 48, 128)
-}
-
-//export gofips_digest384_set_ctx_params
-func gofips_digest384_set_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest384_set_ctx_paramsOp(dctx, params) })
-}
-
-func digest384_set_ctx_paramsOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = dctx
-	_ = params
-	return 0 // fail closed
-}
-
-//export gofips_digest384_gettable_ctx_params
-func gofips_digest384_gettable_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) *C.OSSL_PARAM {
-	_ = dctx
-	_ = params
-	return nil
-}
-
-//export gofips_digest384_settable_ctx_params
-func gofips_digest384_settable_ctx_params(dctx, provctx unsafe.Pointer) *C.OSSL_PARAM {
-	_, _ = dctx, provctx
-	return nil // no settable parameters
-}
-
-// ---- SHA-512 digest op (OSSL_OP_DIGEST) ----
-// Same shape as SHA-384; registered as SHA2-512 (dispatch.c), backed by
-// crypto/sha512, the module's Message Digest SHA2-512 service (page 03).
-
-type sha512Ctx struct {
-	mu sync.Mutex
-	h  hash.Hash
-}
-
-//export gofips_digest512_newctx
-func gofips_digest512_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		_ = provctx
-		return C.uint64_t(regPut(&sha512Ctx{h: sha512.New()}))
-	})
-}
-
-//export gofips_digest512_init
-func gofips_digest512_init(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest512_initOp(dctx, params) })
-}
-
-func digest512_initOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = params
-	ctx := regGetSha512(uint64(dctx))
-	if ctx == nil {
-		return 0
-	}
-	withLock(&ctx.mu, func() {
-		ctx.h = sha512.New()
-	})
-	return 1
-}
-
-//export gofips_digest512_update
-func gofips_digest512_update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return digest512Update(dctx, in, inl) })
-}
-
-func digest512Update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	ctx := regGetSha512(uint64(dctx))
-	if ctx == nil || (in == nil && inl > 0) {
-		return 0
-	}
-	if ctx.h == nil {
-		return 0 // no successful init: refuse (no nil-hash write)
-	}
-	b := unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))
-	withLock(&ctx.mu, func() { _, _ = ctx.h.Write(b) })
-	return 1
-}
-
-//export gofips_digest512_final
-func gofips_digest512_final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	return opGuard(func() C.int { return digest512Final(dctx, out, outl, outsz) })
-}
-
-func digest512Final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	ctx := regGetSha512(uint64(dctx))
-	if ctx == nil || out == nil || outl == nil || outsz < 64 {
-		return 0
-	}
-	var sum []byte
-	withLock(&ctx.mu, func() { sum = ctx.h.Sum(nil) })
-	if len(sum) != 64 {
-		return 0
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), 64), sum)
-	*outl = 64
-	recordOp("digest")
-	return 1
-}
-
-//export gofips_digest512_dupctx
-func gofips_digest512_dupctx(src C.uint64_t) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		s := regGetSha512(uint64(src))
-		if s == nil {
-			return 0
-		}
-		var clone hash.Hash
-		withLock(&s.mu, func() { clone = hashClone(s.h) })
-		if clone == nil {
-			return 0
-		}
-		return C.uint64_t(regPut(&sha512Ctx{h: clone}))
-	})
-}
-
-//export gofips_digest512_freectx
-func gofips_digest512_freectx(dctx C.uint64_t) {
-	if ctx := regGetSha512(uint64(dctx)); ctx != nil {
-		withLock(&ctx.mu, func() {
-			ctx.h = nil
-		})
-	}
-	regDel(uint64(dctx))
-}
-
-//export gofips_digest512_get_params
-func gofips_digest512_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest512_get_paramsOp(params) })
-}
-
-func digest512_get_paramsOp(params *C.OSSL_PARAM) C.int {
-	return digestParams(params, 64, 128)
-}
-
-//export gofips_digest512_get_ctx_params
-func gofips_digest512_get_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest512_get_ctx_paramsOp(dctx, params) })
-}
-
-func digest512_get_ctx_paramsOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = dctx
-	return digestParams(params, 64, 128)
-}
-
-//export gofips_digest512_set_ctx_params
-func gofips_digest512_set_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest512_set_ctx_paramsOp(dctx, params) })
-}
-
-func digest512_set_ctx_paramsOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = dctx
-	_ = params
-	return 0
-}
-
-//export gofips_digest512_gettable_ctx_params
-func gofips_digest512_gettable_ctx_params(dctx C.uint64_t, params *C.OSSL_PARAM) *C.OSSL_PARAM {
-	_ = dctx
-	_ = params
-	return nil
-}
-
-//export gofips_digest512_settable_ctx_params
-func gofips_digest512_settable_ctx_params(dctx, provctx unsafe.Pointer) *C.OSSL_PARAM {
 	_, _ = dctx, provctx
 	return nil // no settable parameters
 }
@@ -1454,7 +1125,7 @@ type gcmCtx struct {
 	algKeyLen  int // the registered algorithm's key length (32, 24 or 16); 0 = 256-GCM legacy ctx
 	ivLen      int
 	nonce      []byte   // per-op nonce captured at init
-	buf        []byte   // one-shot buffer (update accumulates; final seals/opens)
+	buf        []byte   // decrypt: ciphertext that arrived before the tag
 	aad        []byte   // additional authenticated data (TLS record header)
 	tag        []byte   // pending tag (encrypt-final sets; decrypt-final verifies)
 	tagIn      []byte   // caller-supplied tag for decrypt
@@ -1514,44 +1185,41 @@ func handleGuard(fn func() C.uint64_t) (h C.uint64_t) {
 	return fn()
 }
 
-//export gofips_cipher192_newctx
-func gofips_cipher192_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		_ = provctx
-		return C.uint64_t(regPut(&gcmCtx{ivLen: 12, keyLen: 24, algKeyLen: 24}))
-	})
+// gcmOf returns the Go half of a ctx, created on first use.
+func gcmOf(st *C.gofips_gcm_state) *gcmCtx {
+	if st.handle == 0 {
+		st.handle = C.uint64_t(regPut(&gcmCtx{ivLen: gcmNonceSize, algKeyLen: int(st.keylen)}))
+	}
+	return regGetGcm(uint64(st.handle))
 }
 
-//export gofips_cipher_newctx
-func gofips_cipher_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		dbg("cipher_newctx")
-		_ = provctx
-		return C.uint64_t(regPut(&gcmCtx{ivLen: 12, algKeyLen: 32}))
-	})
+// publish tells the C side what it can answer without a call. Called with
+// ctx.mu held, after the ctx changed.
+func (ctx *gcmCtx) publish(st *C.gofips_gcm_state) {
+	st.taglen = gcmTagSize
+	if !ctx.enc && ctx.tagLen != 0 {
+		st.taglen = C.int(ctx.tagLen)
+	}
+	st.done = boolInt(ctx.sealed)
+	st.has_tag = 0
+	if ctx.enc && len(ctx.tag) == gcmTagSize {
+		copy(unsafe.Slice((*byte)(unsafe.Pointer(&st.tag[0])), gcmTagSize), ctx.tag)
+		st.has_tag = 1
+	}
 }
 
-//export gofips_cipher128_newctx
-func gofips_cipher128_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		dbg("cipher128_newctx")
-		_ = provctx
-		return C.uint64_t(regPut(&gcmCtx{ivLen: 12, keyLen: 16, algKeyLen: 16}))
-	})
-}
-
-//export gofips_cipher_freectx
-func gofips_cipher_freectx(cctx C.uint64_t) {
-	if ctx := regGetGcm(uint64(cctx)); ctx != nil {
+//export gofips_gcm_free
+func gofips_gcm_free(handle C.uint64_t) {
+	if ctx := regGetGcm(uint64(handle)); ctx != nil {
 		withLock(&ctx.mu, func() { clear(ctx.key12); ctx.key12 = nil; ctx.ivOut.free() })
 	}
-	regDel(uint64(cctx))
+	regDel(uint64(handle))
 }
 
-//export gofips_cipher_dupctx
-func gofips_cipher_dupctx(cctx C.uint64_t) C.uint64_t {
+//export gofips_gcm_dup
+func gofips_gcm_dup(handle C.uint64_t) C.uint64_t {
 	return handleGuard(func() C.uint64_t {
-		s := regGetGcm(uint64(cctx))
+		s := regGetGcm(uint64(handle))
 		if s == nil {
 			return 0
 		}
@@ -1578,41 +1246,23 @@ func gofips_cipher_dupctx(cctx C.uint64_t) C.uint64_t {
 	})
 }
 
-//export gofips_cipher_encrypt_init
-func gofips_cipher_encrypt_init(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher_encrypt_initOp(cctx, key, keylen, iv, ivlen, params) })
-}
-
-func cipher_encrypt_initOp(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return gcmInitParams(cctx, key, keylen, iv, ivlen, params, true)
-}
-
-//export gofips_cipher_decrypt_init
-func gofips_cipher_decrypt_init(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher_decrypt_initOp(cctx, key, keylen, iv, ivlen, params) })
-}
-
-func cipher_decrypt_initOp(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return gcmInitParams(cctx, key, keylen, iv, ivlen, params, false)
-}
-
-func gcmInitParams(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM, enc bool) C.int {
-	if gcmInit(cctx, key, keylen, iv, ivlen, enc) != 1 {
-		return 0
-	}
-	if params == nil || paramCount(params) == 0 {
+//export gofips_gcm_init
+func gofips_gcm_init(st *C.gofips_gcm_state, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM, enc C.int) C.int {
+	return opGuard(func() C.int {
+		ctx := gcmOf(st)
+		if ctx == nil || gcmInit(ctx, key, keylen, iv, ivlen, enc != 0) != 1 {
+			return 0
+		}
+		if params != nil && paramCount(params) > 0 && gcmSetCtxParams(ctx, params) != 1 {
+			return 0
+		}
+		withLock(&ctx.mu, func() { ctx.publish(st) })
 		return 1
-	}
-	return cipher_set_ctx_paramsOp(cctx, params)
+	})
 }
 
-func gcmInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, enc bool) C.int {
-	dbg("gcmInit ENTER cctx=%d keylen=%d ivlen=%d key=%v iv=%v", int64(cctx), int(keylen), int(ivlen), key != nil, iv != nil)
-	ctx := regGetGcm(uint64(cctx))
-	if ctx == nil {
-		dbg("gcmInit fail: nil ctx")
-		return 0
-	}
+func gcmInit(ctx *gcmCtx, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, enc bool) C.int {
+	dbg("gcmInit ENTER keylen=%d ivlen=%d key=%v iv=%v", int(keylen), int(ivlen), key != nil, iv != nil)
 	if enc && iv != nil && ctx.algKeyLen == 24 {
 		// No TLS suite uses AES-192, so a caller's nonce here is outside
 		// every approved IV mechanism (SP 2.7): generated nonces only.
@@ -1665,9 +1315,6 @@ func gcmInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen 
 	// for AES-128, 32 for AES-256). A key of any other length is refused:
 	// a 32-byte key on the 128 algorithm would silently run AES-256.
 	algLen := ctx.algKeyLen
-	if algLen == 0 {
-		algLen = 32 // AES-256-GCM default ctx
-	}
 	if int(keylen) != algLen {
 		dbg("gcmInit REFUSED: keylen=%d algorithm requires %d", int(keylen), algLen)
 		return 0
@@ -1730,14 +1377,14 @@ func gcmInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen 
 	return 1
 }
 
-//export gofips_cipher_update
-func gofips_cipher_update(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return cipherUpdate(cctx, out, outl, outsz, in, inl) })
+//export gofips_gcm_update
+func gofips_gcm_update(st *C.gofips_gcm_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	return opGuard(func() C.int { return gcmUpdate(st, out, outl, outsz, in, inl) })
 }
 
-func cipherUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	ctx := regGetGcm(uint64(cctx))
-	dbg("cipher_update cctx=%d inl=%d enc=%v out=%v in=%v outl=%v", int64(cctx), int(inl), ctx != nil && ctx.enc, out != nil, in != nil, outl != nil)
+func gcmUpdate(st *C.gofips_gcm_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	ctx := gcmOf(st)
+	dbg("cipher_update inl=%d enc=%v out=%v in=%v outl=%v", int(inl), ctx != nil && ctx.enc, out != nil, in != nil, outl != nil)
 	if ctx == nil || outl == nil || (in == nil && inl > 0) {
 		return 0
 	}
@@ -1790,18 +1437,17 @@ func cipherUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t,
 			dbg("cipher_update REFUSED: decrypt with tag but no IV set (nonce nil)")
 			return 0
 		}
-		pt, err := ctx.open(ib)
-		if err != nil {
-			dbg("decrypt update Open FAILED: %v", err)
-			return 0 // tag mismatch, fail closed
-		}
-		if int(outsz) < len(pt) {
+		if int(outsz) < len(ib) {
 			dbg("cipher_update REFUSED: decrypt outsz=%d < chunk=%d", int(outsz), len(ib))
 			return 0
 		}
-		copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), len(pt)), pt)
-		*outl = C.size_t(len(pt))
+		if err := ctx.open(cBytes(out, inl), ib); err != nil {
+			dbg("decrypt update Open FAILED: %v", err)
+			return 0 // tag mismatch, fail closed
+		}
+		*outl = inl
 		ctx.sealed = true
+		ctx.publish(st)
 		recordOp("cipher")
 		return 1
 	}
@@ -1809,12 +1455,10 @@ func cipherUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t,
 		if ctx.nonce == nil || int(outsz) < len(ib) {
 			return 0
 		}
-		pt, err := ctx.decryptStream(ib)
-		if err != nil {
+		if err := ctx.decryptStream(cBytes(out, inl), ib); err != nil {
 			return 0
 		}
-		copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), len(pt)), pt)
-		*outl = C.size_t(len(pt))
+		*outl = inl
 		ctx.sawData = true
 		return 1
 	}
@@ -1827,7 +1471,6 @@ func cipherUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t,
 		return 0
 	}
 	ctx.sawData = true
-	ctx.buf = append(ctx.buf, ib...)
 	// Single-data-update model: seal the whole (one-update)
 	// message now and emit ct at update, matching the default
 	// provider's streaming placement and EVP's update-time buffer
@@ -1836,37 +1479,29 @@ func cipherUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t,
 	// EVP sizes the update buffer as inl + blocksize (ct only;
 	// the tag goes via get_ctx_params at final); do not demand
 	// tag space here.
-	if int(outsz) < len(ctx.buf) {
-		dbg("cipher_update REFUSED: outsz=%d < ct=%d", int(outsz), len(ctx.buf))
+	if int(outsz) < len(ib) {
+		dbg("cipher_update REFUSED: outsz=%d < ct=%d", int(outsz), len(ib))
 		return 0
 	}
-	ct, serr := ctx.seal(ctx.buf)
-	if serr != nil {
-		dbg("cipher_update REFUSED: %v", serr)
+	if err := ctx.seal(cBytes(out, inl), ib); err != nil {
+		dbg("cipher_update REFUSED: %v", err)
 		return 0
 	}
-	tagOff := len(ct) - ctx.aead.Overhead()
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), tagOff), ct[:tagOff])
-	*outl = C.size_t(tagOff)
-	ctx.tag = append([]byte(nil), ct[tagOff:]...)
-	if debugEnabled {
-		dbg("encrypt ok: nonce=%x aad=%x(%d) pt(%d)=%x ct[:8]=%x tag=%x outsz=%d", ctx.nonce, ctx.aad, len(ctx.aad), len(ctx.buf), ctx.buf, ct[:8], ctx.tag, int(outsz))
-	}
+	*outl = inl
 	ctx.sealed = true
-	ctx.buf = nil
 	ctx.aad = nil
+	ctx.publish(st)
 	recordOp("cipher")
 	return 1
 }
 
-//export gofips_cipher_final
-func gofips_cipher_final(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	return opGuard(func() C.int { return cipherFinal(cctx, out, outl, outsz) })
+//export gofips_gcm_final
+func gofips_gcm_final(st *C.gofips_gcm_state, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
+	return opGuard(func() C.int { return gcmFinal(st, outl) })
 }
 
-func cipherFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	dbg("cipher_final outsz=%d enc-state", int(outsz))
-	ctx := regGetGcm(uint64(cctx))
+func gcmFinal(st *C.gofips_gcm_state, outl *C.size_t) C.int {
+	ctx := gcmOf(st)
 	if ctx == nil || outl == nil {
 		return 0
 	}
@@ -1886,19 +1521,17 @@ func cipherFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) 
 			*outl = 0
 			return 1
 		}
-		ct, serr := ctx.seal([]byte{})
-		if serr != nil {
-			dbg("cipher_final REFUSED: %v", serr)
+		if err := ctx.seal(nil, nil); err != nil {
+			dbg("cipher_final REFUSED: %v", err)
 			return 0
 		}
 		// GCM final emits no bytes: the ciphertext of an empty message
 		// is empty, and the tag is read with get_ctx_params (the default
 		// provider's contract).
 		*outl = 0
-		ctx.tag = append([]byte(nil), ct[len(ct)-ctx.aead.Overhead():]...)
-		ctx.buf = nil
 		ctx.aad = nil
 		ctx.sealed = true
+		ctx.publish(st)
 		recordOp("cipher")
 		return 1
 	}
@@ -1922,7 +1555,7 @@ func cipherFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) 
 	}
 	// The buffer holds the data that arrived before the tag, or nothing for
 	// an AAD-only message. Final produces no output, only the verdict.
-	if _, err := ctx.open(ctx.buf); err != nil {
+	if err := ctx.open(nil, ctx.buf); err != nil {
 		dbg("decrypt Open FAILED: %v", err)
 		return 0 // tag mismatch, fail closed
 	}
@@ -1931,20 +1564,21 @@ func cipherFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) 
 	ctx.buf = nil
 	ctx.stream = nil
 	ctx.aad = nil
+	ctx.publish(st)
 	recordOp("cipher")
 	return 1
 }
 
-//export gofips_cipher_cipher
-func gofips_cipher_cipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return cipherCipher(cctx, out, outl, outsz, in, inl) })
+//export gofips_gcm_cipher
+func gofips_gcm_cipher(st *C.gofips_gcm_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	return opGuard(func() C.int { return gcmCipher(st, out, outl, outsz, in, inl) })
 }
 
-// cipherCipher is the one-shot path (legacy EVP_Cipher): buffer+seal/open
+// gcmCipher is the one-shot path (legacy EVP_Cipher): buffer+seal/open
 // in a single call, under the same panic containment as update/final.
-func cipherCipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+func gcmCipher(st *C.gofips_gcm_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
 	dbg("cipher_cipher inl=%d", int(inl))
-	ctx := regGetGcm(uint64(cctx))
+	ctx := gcmOf(st)
 	if ctx == nil || outl == nil || (in == nil && inl > 0) {
 		return 0
 	}
@@ -1968,72 +1602,36 @@ func cipherCipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t,
 		*outl = 0
 		return 1
 	}
+	if int(outsz) < len(ib) || (out == nil && len(ib) > 0) {
+		return 0
+	}
 	if ctx.enc {
-		ct, serr := ctx.seal(ib)
-		if serr != nil {
-			dbg("cipher_cipher REFUSED: %v", serr)
+		if err := ctx.seal(cBytes(out, inl), ib); err != nil {
+			dbg("cipher_cipher REFUSED: %v", err)
 			return 0
 		}
-		tagOff := len(ct) - ctx.aead.Overhead()
-		if tagOff < 0 || int(outsz) < tagOff {
-			return 0
-		}
-		copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), tagOff), ct[:tagOff])
-		*outl = C.size_t(tagOff)
-		ctx.tag = append([]byte(nil), ct[tagOff:]...)
-		ctx.sealed = true
-		ctx.aad = nil
-		recordCall()
-		return 1
-	}
-	if len(ctx.tagIn) == 0 {
+	} else if len(ctx.tagIn) == 0 || ctx.open(cBytes(out, inl), ib) != nil {
 		return 0
 	}
-	pt, err := ctx.open(ib)
-	if err != nil {
-		return 0
-	}
-	if int(outsz) < len(pt) {
-		return 0
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), len(pt)), pt)
-	*outl = C.size_t(len(pt))
+	*outl = inl
 	ctx.sealed = true
 	ctx.aad = nil
+	ctx.publish(st)
 	recordCall()
 	return 1
 }
 
-//export gofips_cipher_get_params
-func gofips_cipher_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher_get_paramsOp(params) })
+//export gofips_gcm_get_params
+func gofips_gcm_get_params(keylen C.int, params *C.OSSL_PARAM) C.int {
+	return opGuard(func() C.int { return cipherParams(params, uint64(keylen), gcmNonceSize) })
 }
 
-func cipher_get_paramsOp(params *C.OSSL_PARAM) C.int {
-	return cipherParams(params, 32, 12)
+//export gofips_gcm_get_ctx_params
+func gofips_gcm_get_ctx_params(st *C.gofips_gcm_state, params *C.OSSL_PARAM) C.int {
+	return opGuard(func() C.int { return gcmGetCtxParams(gcmOf(st), params) })
 }
 
-//export gofips_cipher192_get_params
-func gofips_cipher192_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipherParams(params, 24, 12) })
-}
-
-//export gofips_cipher128_get_params
-func gofips_cipher128_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher128_get_paramsOp(params) })
-}
-
-func cipher128_get_paramsOp(params *C.OSSL_PARAM) C.int {
-	return cipherParams(params, 16, 12)
-}
-
-//export gofips_cipher_get_ctx_params
-func gofips_cipher_get_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher_get_ctx_paramsOp(cctx, params) })
-}
-
-func cipher_get_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	ctx := regGetGcm(uint64(cctx))
+func gcmGetCtxParams(ctx *gcmCtx, params *C.OSSL_PARAM) C.int {
 	if ctx == nil || params == nil {
 		return 0
 	}
@@ -2049,11 +1647,7 @@ func cipher_get_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 			// AES-256-GCM, 16 for AES-128-GCM), not the ctx's current
 			// state: EVP sizes the key buffer from this and gcmInit
 			// refuses any other length.
-			kl := uint64(ctx.algKeyLen)
-			if kl == 0 {
-				kl = 32
-			}
-			if !setUint(p, kl) {
+			if !setUint(p, uint64(ctx.algKeyLen)) {
 				ok = 0
 			}
 		case C.OSSL_CIPHER_PARAM_IVLEN:
@@ -2134,16 +1728,21 @@ func cipher_get_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 	return C.int(ok)
 }
 
-//export gofips_cipher_set_ctx_params
-func gofips_cipher_set_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return cipher_set_ctx_paramsOp(cctx, params) })
+//export gofips_gcm_set_ctx_params
+func gofips_gcm_set_ctx_params(st *C.gofips_gcm_state, params *C.OSSL_PARAM) C.int {
+	return opGuard(func() C.int {
+		ctx := gcmOf(st)
+		if gcmSetCtxParams(ctx, params) != 1 {
+			return 0
+		}
+		withLock(&ctx.mu, func() { ctx.publish(st) })
+		return 1
+	})
 }
 
-// cipher_set_ctx_paramsOp applies every parameter or, when it refuses one,
-// none of them.
-func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	dbg("cipher_set_ctx_params cctx=%d", int64(cctx))
-	ctx := regGetGcm(uint64(cctx))
+// gcmSetCtxParams applies every parameter or, when it refuses one, none of
+// them.
+func gcmSetCtxParams(ctx *gcmCtx, params *C.OSSL_PARAM) C.int {
 	if ctx == nil || params == nil {
 		return 0
 	}
@@ -2231,26 +1830,6 @@ func cipher_set_ctx_paramsOp(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
 		ctx.tlsAAD = hdr
 	}
 	return 1
-}
-
-//export gofips_cipher_gettable_params
-func gofips_cipher_gettable_params(provctx *C.void) *C.OSSL_PARAM {
-	_ = provctx
-	return nil
-}
-
-//export gofips_cipher_gettable_ctx_params
-func gofips_cipher_gettable_ctx_params(cctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
-	_ = cctx
-	_ = provctx
-	return nil
-}
-
-//export gofips_cipher_settable_ctx_params
-func gofips_cipher_settable_ctx_params(cctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
-	_ = cctx
-	_ = provctx
-	return nil
 }
 
 func cipherParams(params *C.OSSL_PARAM, keylen, ivlen uint64) C.int {
