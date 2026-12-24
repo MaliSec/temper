@@ -137,6 +137,9 @@ non-approved digest (`fips=no`): it runs outside the validated module, for
 non-security identifiers only, and is not accepted by HMAC, HKDF, PBKDF2
 or a signature.
 
+Signatures, OAEP, MACs and KDFs always use this provider's own digests. A
+property query passed with a digest name is accepted and ignored.
+
 ## Tables in C
 
 The reason-string and provider param tables live in `dispatch.c`:
