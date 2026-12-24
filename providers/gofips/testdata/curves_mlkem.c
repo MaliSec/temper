@@ -649,28 +649,33 @@ static void case_x509(void) {
 
 static int accept_chain(int ok, X509_STORE_CTX *c) { (void)ok; (void)c; return 1; }
 
+/* server: 0 no, 1 yes, 2 yes and it requires a client certificate */
 static SSL_CTX *tls_ctx(OSSL_LIB_CTX *L, int server, int ver, const char *groups, EVP_PKEY *key, X509 *cert, const char *sigalgs) {
     SSL_CTX *c = SSL_CTX_new_ex(L, NULL, server ? TLS_server_method() : TLS_client_method());
     int ok = c && SSL_CTX_set_min_proto_version(c, ver) == 1 && SSL_CTX_set_max_proto_version(c, ver) == 1
              && (!groups || SSL_CTX_set1_groups_list(c, groups) == 1) && (!sigalgs || SSL_CTX_set1_sigalgs_list(c, sigalgs) == 1);
-    if (ok && server) {
+    if (ok && key) {
         EVP_PKEY *k = priv_in(L, key);
         unsigned char *der = NULL;
         int n = i2d_X509(cert, &der);
         ok = SSL_CTX_use_certificate_ASN1(c, n, der) == 1 && k && SSL_CTX_use_PrivateKey(c, k) == 1 && SSL_CTX_check_private_key(c) == 1;
         OPENSSL_free(der);
         EVP_PKEY_free(k);
-    } else if (ok) {
-        SSL_CTX_set_verify(c, SSL_VERIFY_PEER, accept_chain); /* the CertificateVerify signature is still checked */
+    }
+    if (ok && server != 1) {
+        SSL_CTX_set_verify(c, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, accept_chain); /* the CertificateVerify signature is still checked */
     }
     if (!ok) { SSL_CTX_free(c); return NULL; }
     return c;
 }
 
 /* one handshake and an echo; the group as SSL_get_negotiated_group gives it,
- * the id alone for one without a NID; -1 on failure, -2 without a context */
+ * the id alone for one without a NID; -1 on failure, -2 without a context.
+ * With sigtype, the client also authenticates with the certificate, and
+ * sigtype gets the signature type when both sides used the same. */
 static int handshake(OSSL_LIB_CTX *CL, OSSL_LIB_CTX *SV, int ver, const char *cgroups, const char *sgroups, EVP_PKEY *key, X509 *cert, const char *sigalgs, int *sigtype) {
-    SSL_CTX *sc = tls_ctx(SV, 1, ver, sgroups, key, cert, sigalgs), *cc = tls_ctx(CL, 0, ver, cgroups, NULL, NULL, sigalgs);
+    SSL_CTX *sc = tls_ctx(SV, sigtype ? 2 : 1, ver, sgroups, key, cert, sigalgs),
+            *cc = tls_ctx(CL, 0, ver, cgroups, sigtype ? key : NULL, sigtype ? cert : NULL, sigalgs);
     int group = -2;
     if (sc && cc) {
         SSL *s = SSL_new(sc), *c = SSL_new(cc);
@@ -685,7 +690,8 @@ static int handshake(OSSL_LIB_CTX *CL, OSSL_LIB_CTX *SV, int ver, const char *cg
         group = SSL_is_init_finished(c) && SSL_is_init_finished(s) && SSL_write(c, "ping", 4) == 4 && SSL_read(s, buf, sizeof buf) == 4
                 && SSL_write(s, buf, 4) == 4 && SSL_read(c, buf, sizeof buf) == 4 ? (int)SSL_get_negotiated_group(s) : -1;
         if (group > 0 && group & 0x1000000) group &= 0xffff;
-        if (sigtype && group > 0 && SSL_get_peer_signature_type_nid(c, sigtype) != 1) *sigtype = 0;
+        int st = 0;
+        if (sigtype && (group <= 0 || SSL_get_peer_signature_type_nid(c, sigtype) != 1 || SSL_get_peer_signature_type_nid(s, &st) != 1 || st != *sigtype)) *sigtype = 0;
         SSL_free(s); SSL_free(c);
     }
     SSL_CTX_free(sc); SSL_CTX_free(cc);
@@ -729,7 +735,7 @@ static void case_tls(void) {
         for (int r = 0; r < 3; r++) for (int v = 0; v < 2; v++) {
             int nid = 0;
             CHECK(handshake(r ? G : D, r == 1 ? D : G, v ? TLS1_2_VERSION : TLS1_3_VERSION, "secp256r1:secp521r1", "secp256r1:secp521r1", k, x, NULL, &nid) > 0 && nid == cert[i].nid,
-                  "tls1.%d %s: a %s certificate", v ? 2 : 3, role[r], cert[i].sigalg);
+                  "tls1.%d %s: %s certificates on both sides", v ? 2 : 3, role[r], cert[i].sigalg);
         }
         X509_free(x);
         EVP_PKEY_free(k);

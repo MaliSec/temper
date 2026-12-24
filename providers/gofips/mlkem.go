@@ -208,7 +208,9 @@ func gofips_mlkem_keymgmt_has(keydata C.uint64_t, selection C.int) C.int {
 }
 
 // expandedMatches checks the parts of a FIPS 203 decapsulation key
-// (dkPKE || ek || H(ek) || z) that the seed's key can be compared with.
+// (dkPKE || ek || H(ek) || z) that the seed's key can be compared with. Go
+// does not expose dkPKE, so a difference there passes; the key used is always
+// the seed's.
 func expandedMatches(dk, seed, ek []byte) bool {
 	h := sha3.Sum256(ek)
 	tail := append(append(append([]byte(nil), ek...), h[:]...), seed[32:]...)

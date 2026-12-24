@@ -180,7 +180,7 @@ ECDHE suites with AES-GCM are served; CBC record mode is refused.
 | Ed25519ctx; a context with pure Ed25519 | Refused | The module reports Ed25519ctx as non-approved | E-49 |
 | ML-KEM-512 | Refused at fetch | Not in the module | E-49 |
 | SecP256r1MLKEM768 | Refused at fetch, not offered in TLS | OpenSSL 4.0's default group list prefers it to P-256, so serving it would change the key exchange of every default OpenSSL 4 endpoint | E-49 |
-| ML-KEM private key given only in expanded form | Refused at import | Go accepts only the seed. An expanded key supplied with its seed must match it. | E-49 |
+| ML-KEM private key given only in expanded form | Refused at import | Go accepts only the seed. With both, the key comes from the seed. The expanded key must have the right length and end in the seed's public key, its hash and z; Go gives no access to the part before them, so a difference there is not detected. | E-49 |
 | ML-KEM encapsulation with caller-chosen randomness | Refused | FIPS 203 requires fresh randomness; the parameter is for testing | E-49 |
 | ChaCha20-Poly1305 | Refused at fetch | Not registered | E-13 |
 | TLS 1.1 and older | Blocked at protocol layer | No TLS 1.0/1.1 PRF (MD5-SHA1) | E-42 |
