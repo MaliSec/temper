@@ -1,5 +1,5 @@
-/* aes_sha2.c: AES-CBC, AES-CTR and AES-GCM at every key size, SHA-224,
- * SHA-512/224, SHA-512/256 and a library context whose default properties
+/* aes_sha2.c: AES-CBC, AES-CTR and AES-GCM at every key size, SHA-2,
+ * shared and overlapping buffers, and a library context whose default properties
  * are fips=yes, through gofips. Each result is compared with the default
  * provider's; each use outside the approved services must be refused.
  *
@@ -305,6 +305,142 @@ static void case_sha2(void) {
 }
 
 /* default_properties = fips=yes, set before the first random byte */
+#define BIG ((1 << 20) + 4096)
+static unsigned char *big, *work;
+
+/* The provider collects short digest input (512 bytes) before hashing it:
+ * lengths around that, in pieces, with a copy taken part way. */
+static void case_digest_buffer(void) {
+    const char *names[] = {"SHA2-224", "SHA2-256", "SHA2-384", "SHA2-512", "SHA2-512/224", "SHA2-512/256"};
+    const size_t lens[] = {0, 1, 55, 56, 64, 111, 112, 128, 511, 512, 513, 1023, 1024, 1025, 1536, 4096};
+    for (int k = 0; k < 6; k++) {
+        EVP_MD *g = EVP_MD_fetch(G, names[k], "fips=yes"), *d = EVP_MD_fetch(D, names[k], NULL);
+        EVP_MD_CTX *a = EVP_MD_CTX_new(), *b = EVP_MD_CTX_new();
+        int ok = g && d && EVP_DigestInit_ex(a, g, NULL) == 1, reuse = ok, again = ok;
+        for (int round = 0; ok && round < 40; round++)
+            for (size_t i = 0; ok && i < sizeof lens / sizeof *lens; i++) {
+                unsigned char want[64], m1[64], m2[64];
+                unsigned wl = 0, l1 = 0, l2 = 0;
+                size_t off = 0, cut = rnd((unsigned)lens[i] + 1), max = 1 + rnd(700);
+                int copied = 0;
+                ok = EVP_Digest(MSG, lens[i], want, &wl, d, NULL) == 1 && EVP_DigestInit_ex(a, NULL, NULL) == 1;
+                while (ok && (off < lens[i] || !copied)) {
+                    size_t n = 1 + rnd((unsigned)max), end = copied ? lens[i] : cut;
+                    if (off == end && !copied) { ok = copied = EVP_MD_CTX_copy_ex(b, a) == 1; continue; }
+                    if (n > end - off) n = end - off;
+                    ok = EVP_DigestUpdate(a, MSG + off, n) == 1 && (!copied || EVP_DigestUpdate(b, MSG + off, n) == 1);
+                    off += n;
+                }
+                ok = ok && EVP_DigestFinal_ex(a, m1, &l1) == 1 && EVP_DigestFinal_ex(b, m2, &l2) == 1
+                     && l1 == wl && l2 == wl && memcmp(m1, want, wl) == 0 && memcmp(m2, want, wl) == 0;
+                /* data after final must not produce the digest of anything */
+                if (ok && EVP_DigestUpdate(a, "x", 1) == 1) again = 0;
+            }
+        CHECK(ok, "%s: any length in any pieces, and a copy taken part way, match the default provider", names[k]);
+        CHECK(again, "%s: input after final is refused", names[k]);
+        /* an abandoned message leaves nothing behind */
+        for (size_t n = 1; ok && reuse && n <= 4096; n *= 8) {
+            unsigned char want[64], m[64];
+            unsigned l;
+            reuse = EVP_DigestInit_ex(a, NULL, NULL) == 1 && EVP_DigestUpdate(a, MSG, n) == 1 && EVP_DigestInit_ex(a, NULL, NULL) == 1
+                    && EVP_DigestUpdate(a, MSG, 9) == 1 && EVP_DigestFinal_ex(a, m, &l) == 1
+                    && EVP_Digest(MSG, 9, want, &l, d, NULL) == 1 && memcmp(m, want, l) == 0;
+        }
+        CHECK(reuse, "%s: init drops an unfinished message", names[k]);
+        EVP_MD_CTX_free(a); EVP_MD_CTX_free(b); EVP_MD_free(g); EVP_MD_free(d);
+    }
+}
+
+/* One message through gofips in pieces of up to max bytes, reading at
+ * work+inoff and writing at work+outoff. Returns the output length, -1 on a
+ * refusal. */
+static int through(EVP_CIPHER *c, int enc, size_t len, unsigned max, size_t inoff, size_t outoff) {
+    EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new();
+    size_t off = 0, at = 0;
+    int l = 0, ok = EVP_CipherInit_ex(x, c, NULL, KEY, IV, enc) == 1;
+    while (ok && off < len) {
+        size_t n = 1 + rnd(max);
+        if (n > len - off) n = len - off;
+        ok = EVP_CipherUpdate(x, work + outoff + at, &l, work + inoff + off, (int)n) == 1;
+        off += n; at += l;
+    }
+    ok = ok && EVP_CipherFinal_ex(x, work + outoff + at, &l) == 1;
+    EVP_CIPHER_CTX_free(x);
+    return ok ? (int)at + l : -1;
+}
+
+static void case_shared_buffers(void) {
+    const char *names[] = {"AES-128-CBC", "AES-256-CBC", "AES-128-CTR", "AES-256-CTR"};
+    static unsigned char ct[4200];
+    for (int k = 0; k < 4; k++) {
+        EVP_CIPHER *g = EVP_CIPHER_fetch(G, names[k], "fips=yes"), *d = EVP_CIPHER_fetch(D, names[k], NULL);
+        int same = g && d, shifted = same;
+        for (int round = 0; same && round < 300; round++) {
+            size_t len = rnd(4096), cl;
+            unsigned max = 1 + rnd(round % 2 ? 40 : 3000);
+            int l = 0, l2 = 0;
+            EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new();
+            same = EVP_EncryptInit_ex(x, d, NULL, KEY, IV) == 1 && EVP_EncryptUpdate(x, ct, &l, MSG, (int)len) == 1
+                   && EVP_EncryptFinal_ex(x, ct + l, &l2) == 1;
+            cl = (size_t)(l + l2);
+            EVP_CIPHER_CTX_free(x);
+            /* the output of a piece never runs past its input, so writing in place is allowed */
+            memcpy(work, MSG, len);
+            same = same && through(g, 1, len, max, 0, 0) == (int)cl;
+            same = same && memcmp(work, ct, cl) == 0;
+            memcpy(work, ct, cl);
+            same = same && through(g, 0, cl, max, 0, 0) == (int)len && memcmp(work, MSG, len) == 0;
+            memcpy(work + 8, ct, cl);
+            int r = through(g, 0, cl, 4096, 8, 0); /* one piece or more, 8 bytes apart */
+            if (r >= 0 && ((size_t)r != len || memcmp(work, MSG, len) != 0)) shifted = 0;
+        }
+        CHECK(same, "%s: the output buffer may be the input buffer", names[k]);
+        CHECK(shifted, "%s: overlapping buffers give the right plaintext or a refusal", names[k]);
+        EVP_CIPHER_free(g); EVP_CIPHER_free(d);
+    }
+}
+
+/* GCM with the output on top of the input, up to messages past the size of
+ * buffer the provider keeps. A wrong tag must not leave the plaintext. */
+static void case_gcm_shared_buffers(void) {
+    const int lens[] = {1, 15, 16, 17, 4080, 4096, 4097, 65536, 1 << 20, BIG - 16};
+    EVP_CIPHER *g = EVP_CIPHER_fetch(G, "AES-256-GCM", "fips=yes");
+    int seal = g != NULL, open = seal, late = seal, bad = seal, l, l2;
+    for (size_t i = 0; seal && i < sizeof lens / sizeof *lens; i++) {
+        int n = lens[i];
+        unsigned char iv[12], tag[16], ref_tag[16];
+        unsigned char *ct = malloc((size_t)n + 16);
+        EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new();
+        memcpy(work, big, (size_t)n);
+        seal = EVP_EncryptInit_ex(x, g, NULL, KEY, NULL) == 1 && gen_seal(x, work, n, work, tag, iv) && ref_gcm("AES-256-GCM", iv, big, n, ct, ref_tag)
+               && memcmp(work, ct, (size_t)n) == 0 && memcmp(tag, ref_tag, 16) == 0;
+        EVP_CIPHER_CTX_free(x);
+        for (int mode = 0; seal && mode < 3; mode++) { /* tag first, tag last, wrong tag first */
+            unsigned char t[16];
+            memcpy(t, tag, 16);
+            if (mode == 2) t[3] ^= 1;
+            memcpy(work, ct, (size_t)n);
+            x = EVP_CIPHER_CTX_new();
+            int r = EVP_DecryptInit_ex(x, g, NULL, KEY, iv) == 1
+                    && EVP_DecryptUpdate(x, NULL, &l, (const unsigned char *)"aad", 3) == 1
+                    && (mode == 1 || EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_SET_TAG, 16, t) == 1)
+                    && EVP_DecryptUpdate(x, work, &l, work, n) == 1 && l == n
+                    && (mode != 1 || EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_SET_TAG, 16, t) == 1)
+                    && EVP_DecryptFinal_ex(x, work + l, &l2) == 1 && l2 == 0;
+            if (mode == 0) open = open && r && memcmp(work, big, (size_t)n) == 0;
+            if (mode == 1) late = late && r && memcmp(work, big, (size_t)n) == 0;
+            if (mode == 2) bad = bad && !r && (n < 15 || memcmp(work, big, (size_t)n) != 0);
+            EVP_CIPHER_CTX_free(x);
+        }
+        free(ct);
+    }
+    CHECK(seal, "AES-256-GCM in place, 1 byte to over 1 MiB: matches the default provider");
+    CHECK(open, "AES-256-GCM in place, tag set first: decrypts");
+    CHECK(late, "AES-256-GCM in place, tag set last: decrypts");
+    CHECK(bad, "AES-256-GCM in place, wrong tag: refused, and the plaintext is not in the buffer");
+    EVP_CIPHER_free(g);
+}
+
 static void case_strict(const char *dir) {
     OSSL_LIB_CTX *L = OSSL_LIB_CTX_new();
     OSSL_PROVIDER_set_default_search_path(L, dir);
@@ -339,6 +475,13 @@ int main(int argc, char **argv) {
     case_modes();
     case_gcm();
     case_sha2();
+    big = malloc(BIG); work = malloc(BIG + 64);
+    if (!big || !work) return 1;
+    for (size_t i = 0; i < BIG; i++) big[i] = (unsigned char)rnd(256);
+    case_digest_buffer();
+    case_shared_buffers();
+    case_gcm_shared_buffers();
+    free(big); free(work);
     case_strict(argv[1]);
     if (fails) printf("AESSHA2: %d of %d checks FAILED\n", fails, checks);
     else printf("AESSHA2: ALL PASS (%d checks)\n", checks);

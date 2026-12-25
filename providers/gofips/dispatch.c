@@ -28,19 +28,6 @@
 #include <openssl/core_names.h>
 
 /* cgo exports from provider.go (via _cgo_export.c at link time) */
-extern void *gofips_digest_newctx(void *provctx);
-extern void *gofips_digest_dupctx(void *src);
-extern int gofips_digest_init(void *dctx, const OSSL_PARAM params[]);
-extern int gofips_digest_update(void *dctx, const unsigned char *in, size_t inl);
-extern int gofips_digest_final(void *dctx, unsigned char *out, size_t *outl, size_t outsz);
-extern void gofips_digest_freectx(void *dctx);
-extern int gofips_digest_get_params(OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest_gettable_params(OSSL_PARAM params[]);
-extern int gofips_digest_get_ctx_params(void *dctx, OSSL_PARAM params[]);
-extern int gofips_digest_set_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest_gettable_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest_settable_ctx_params(void *dctx, void *provctx);
-
 extern void gofips_teardown(void *provctx);
 extern int gofips_random_bytes(void *provctx, int which, void *buf, size_t n, unsigned int strength);
 extern const OSSL_PARAM *gofips_gettable_params(void *provctx);
@@ -170,27 +157,8 @@ const OSSL_DISPATCH gofips_dispatch_table[] = {
     {OSSL_FUNC_PROVIDER_GET_REASON_STRINGS, (OSSL_FUNC)gofips_get_reason_strings},
     {OSSL_FUNC_PROVIDER_GET_CAPABILITIES, (OSSL_FUNC)gofips_tls_caps_c},
     {OSSL_FUNC_PROVIDER_RANDOM_BYTES, (OSSL_FUNC)gofips_random_bytes},
-    /* digest operation */
-    {OSSL_FUNC_DIGEST_NEWCTX, (OSSL_FUNC)gofips_digest_newctx},
-    {OSSL_FUNC_DIGEST_INIT, (OSSL_FUNC)gofips_digest_init},
-    {OSSL_FUNC_DIGEST_UPDATE, (OSSL_FUNC)gofips_digest_update},
-    {OSSL_FUNC_DIGEST_FINAL, (OSSL_FUNC)gofips_digest_final},
-    {OSSL_FUNC_DIGEST_FREECTX, (OSSL_FUNC)gofips_digest_freectx},
-    {OSSL_FUNC_DIGEST_DUPCTX, (OSSL_FUNC)gofips_digest_dupctx},
-    {OSSL_FUNC_DIGEST_GET_PARAMS, (OSSL_FUNC)gofips_digest_get_params},
-    {OSSL_FUNC_DIGEST_GET_CTX_PARAMS, (OSSL_FUNC)gofips_digest_get_ctx_params},
-    {OSSL_FUNC_DIGEST_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest_settable_ctx_params},
-    {OSSL_FUNC_DIGEST_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest_gettable_ctx_params},
-    /* gofips_digest_gettable_params is exported but not wired: it always
-     * returns nil, and on OpenSSL 3.0.x a present-but-nil GETTABLE_PARAMS
-     * entry breaks digest params handling where an absent entry does not
-     * (the inventory counts it as exported-but-
-     * unwired, a deliberate exemption, not an omission). */
     {0, NULL},
 };
-
-extern const OSSL_DISPATCH gofips_digest384_dispatch[];
-extern const OSSL_DISPATCH gofips_digest512_dispatch[];
 
 extern void *gofips_digest1_newctx(void *provctx);
 extern void *gofips_digest1_dupctx(void *src);
@@ -321,8 +289,11 @@ const OSSL_DISPATCH gofips_shake_256_dispatch[] = {
     {0, NULL},
 };
 
-/* aes_sha2_dispatch.c */
+/* sha2_dispatch.c */
 extern const OSSL_DISPATCH gofips_sha224_dispatch[];
+extern const OSSL_DISPATCH gofips_sha256_dispatch[];
+extern const OSSL_DISPATCH gofips_sha384_dispatch[];
+extern const OSSL_DISPATCH gofips_sha512_dispatch[];
 extern const OSSL_DISPATCH gofips_sha512_224_dispatch[];
 extern const OSSL_DISPATCH gofips_sha512_256_dispatch[];
 /* CMAC, KBKDF and cSHAKE (dispatch_cmac_kdf.c) */
@@ -335,7 +306,7 @@ const OSSL_ALGORITHM gofips_digest_algorithms[] = {
      * OBJ short name, e.g. "id-aes256-GCM"; a name the provider does not
      * register resolves only through libcrypto's lazily built name map,
      * which a concurrent first fetch can see incomplete. */
-    {"SHA2-256:SHA-256:SHA256:2.16.840.1.101.3.4.2.1", "provider=gofips,fips=yes", gofips_dispatch_table,
+    {"SHA2-256:SHA-256:SHA256:2.16.840.1.101.3.4.2.1", "provider=gofips,fips=yes", gofips_sha256_dispatch,
      "SHA-256 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     /* SHA-1: served, and labelled not approved (fips=no; no certificate
      * reference in the description). The Go Cryptographic Module
@@ -351,9 +322,9 @@ const OSSL_ALGORITHM gofips_digest_algorithms[] = {
      *     succeeds and the operation fails cleanly at init. */
     {"SHA1:SHA-1:SSL3-SHA1:1.3.14.3.2.26", "provider=gofips,fips=no", gofips_digest1_dispatch,
      "SHA-1 (NOT approved; outside the Go Cryptographic Module; non-security uses only)"},
-    {"SHA2-384:SHA-384:SHA384:2.16.840.1.101.3.4.2.2", "provider=gofips,fips=yes", gofips_digest384_dispatch,
+    {"SHA2-384:SHA-384:SHA384:2.16.840.1.101.3.4.2.2", "provider=gofips,fips=yes", gofips_sha384_dispatch,
      "SHA-384 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
-    {"SHA2-512:SHA-512:SHA512:2.16.840.1.101.3.4.2.3", "provider=gofips,fips=yes", gofips_digest512_dispatch,
+    {"SHA2-512:SHA-512:SHA512:2.16.840.1.101.3.4.2.3", "provider=gofips,fips=yes", gofips_sha512_dispatch,
      "SHA-512 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {"SHA2-224:SHA-224:SHA224:2.16.840.1.101.3.4.2.4", "provider=gofips,fips=yes", gofips_sha224_dispatch,
      "SHA-224 (Go Cryptographic Module v1.0.0, CMVP #5247)"},
@@ -465,8 +436,6 @@ int gofips_core_is_ossl3(const OSSL_CORE_HANDLE *handle, const OSSL_DISPATCH *in
         return 1;
     return version[0] == '3' && version[1] == '.';
 }
-
-/* SHA-384 digest op (same ids as SHA-256 digest op) */
 
 // Provider-level parameter type table, built here in C so the key strings
 // are NUL-terminated C literals (Go string data is not NUL-terminated).
@@ -693,35 +662,6 @@ const OSSL_PARAM gofips_ec_keymgmt_params[] = {
 
 /* ---- TLS-surface dispatch tables (ids per core_dispatch.h) ---- */
 
-/* SHA-384 digest op (same ids as SHA-256 digest op) */
-extern void *gofips_digest384_newctx(void *provctx);
-extern void *gofips_digest384_dupctx(void *src);
-extern int gofips_digest384_init(void *dctx, const OSSL_PARAM params[]);
-extern int gofips_digest384_update(void *dctx, const unsigned char *in, size_t inl);
-extern int gofips_digest384_final(void *dctx, unsigned char *out, size_t *outl, size_t outsz);
-extern void gofips_digest384_freectx(void *dctx);
-extern int gofips_digest384_get_params(OSSL_PARAM params[]);
-extern int gofips_digest384_get_ctx_params(void *dctx, OSSL_PARAM params[]);
-extern int gofips_digest384_set_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest384_gettable_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest384_settable_ctx_params(void *dctx, void *provctx);
-
-const OSSL_DISPATCH gofips_digest384_dispatch[] = {
-    {OSSL_FUNC_DIGEST_NEWCTX, (OSSL_FUNC)gofips_digest384_newctx},
-    {OSSL_FUNC_DIGEST_INIT, (OSSL_FUNC)gofips_digest384_init},
-    {OSSL_FUNC_DIGEST_UPDATE, (OSSL_FUNC)gofips_digest384_update},
-    {OSSL_FUNC_DIGEST_FINAL, (OSSL_FUNC)gofips_digest384_final},
-    {OSSL_FUNC_DIGEST_FREECTX, (OSSL_FUNC)gofips_digest384_freectx},
-    {OSSL_FUNC_DIGEST_DUPCTX, (OSSL_FUNC)gofips_digest384_dupctx},
-    {OSSL_FUNC_DIGEST_GET_PARAMS, (OSSL_FUNC)gofips_digest384_get_params},
-    {OSSL_FUNC_DIGEST_GET_CTX_PARAMS, (OSSL_FUNC)gofips_digest384_get_ctx_params},
-    {OSSL_FUNC_DIGEST_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest384_gettable_ctx_params},
-    {OSSL_FUNC_DIGEST_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest384_settable_ctx_params},
-    {0, NULL},
-};
-
-
-
 /* HMAC MAC op */
 extern void *gofips_mac_newctx(void *provctx);
 extern void *gofips_mac_dupctx(void *src);
@@ -881,82 +821,10 @@ const OSSL_ALGORITHM gofips_kdf_algorithms[] = {
     {NULL, NULL, NULL, NULL},
 };
 
-/* AES-GCM cipher op (one-shot model; update buffers, final seals/opens) */
-extern void *gofips_cipher_newctx(void *provctx);
-extern void gofips_cipher_freectx(void *cctx);
-extern void *gofips_cipher_dupctx(void *cctx);
-extern int gofips_cipher_encrypt_init(void *cctx, const unsigned char *key, size_t keylen, const unsigned char *iv, size_t ivlen, const OSSL_PARAM params[]);
-extern int gofips_cipher_decrypt_init(void *cctx, const unsigned char *key, size_t keylen, const unsigned char *iv, size_t ivlen, const OSSL_PARAM params[]);
-extern int gofips_cipher_update(void *cctx, unsigned char *out, size_t *outl, size_t outsize, const unsigned char *in, size_t inl);
-extern int gofips_cipher_final(void *cctx, unsigned char *out, size_t *outl, size_t outsize);
-extern int gofips_cipher_cipher(void *cctx, unsigned char *out, size_t *outl, size_t outsize, const unsigned char *in, size_t inl);
-extern int gofips_cipher_get_params(OSSL_PARAM params[]);
-extern int gofips_cipher_get_ctx_params(void *cctx, OSSL_PARAM params[]);
-extern int gofips_cipher_set_ctx_params(void *cctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_cipher_gettable_params(void *provctx);
-extern const OSSL_PARAM *gofips_cipher_gettable_ctx_params(void *cctx, void *provctx);
-extern const OSSL_PARAM *gofips_cipher_settable_ctx_params(void *cctx, void *provctx);
-
-const OSSL_DISPATCH gofips_cipher_dispatch[] = {
-    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cipher_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher_dupctx},
-    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
-    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
-    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
-    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
-    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
-    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cipher_get_params},
-    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
-    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
-    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
-    {0, NULL},
-};
-
-extern int gofips_cipher128_get_params(OSSL_PARAM params[]);
-extern void *gofips_cipher128_newctx(void *provctx);
-extern int gofips_cipher192_get_params(OSSL_PARAM params[]);
-extern void *gofips_cipher192_newctx(void *provctx);
-
-const OSSL_DISPATCH gofips_cipher128_dispatch[] = {
-    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cipher128_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher_dupctx},
-    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
-    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
-    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
-    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
-    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
-    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cipher128_get_params},
-    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
-    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
-    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
-    {0, NULL},
-};
-
-const OSSL_DISPATCH gofips_cipher192_dispatch[] = {
-    {OSSL_FUNC_CIPHER_NEWCTX, (OSSL_FUNC)gofips_cipher192_newctx},
-    {OSSL_FUNC_CIPHER_FREECTX, (OSSL_FUNC)gofips_cipher_freectx},
-    {OSSL_FUNC_CIPHER_DUPCTX, (OSSL_FUNC)gofips_cipher_dupctx},
-    {OSSL_FUNC_CIPHER_ENCRYPT_INIT, (OSSL_FUNC)gofips_cipher_encrypt_init},
-    {OSSL_FUNC_CIPHER_DECRYPT_INIT, (OSSL_FUNC)gofips_cipher_decrypt_init},
-    {OSSL_FUNC_CIPHER_UPDATE, (OSSL_FUNC)gofips_cipher_update},
-    {OSSL_FUNC_CIPHER_FINAL, (OSSL_FUNC)gofips_cipher_final},
-    {OSSL_FUNC_CIPHER_CIPHER, (OSSL_FUNC)gofips_cipher_cipher},
-    {OSSL_FUNC_CIPHER_GET_PARAMS, (OSSL_FUNC)gofips_cipher192_get_params},
-    {OSSL_FUNC_CIPHER_GET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_get_ctx_params},
-    {OSSL_FUNC_CIPHER_SET_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_set_ctx_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_params},
-    {OSSL_FUNC_CIPHER_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_gettable_ctx_params},
-    {OSSL_FUNC_CIPHER_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_cipher_settable_ctx_params},
-    {0, NULL},
-};
-
-/* aes_sha2_dispatch.c */
+/* aes_dispatch.c */
+extern const OSSL_DISPATCH gofips_gcm128_dispatch[];
+extern const OSSL_DISPATCH gofips_gcm192_dispatch[];
+extern const OSSL_DISPATCH gofips_gcm256_dispatch[];
 extern const OSSL_DISPATCH gofips_cbc128_dispatch[];
 extern const OSSL_DISPATCH gofips_cbc192_dispatch[];
 extern const OSSL_DISPATCH gofips_cbc256_dispatch[];
@@ -971,11 +839,11 @@ const OSSL_ALGORITHM gofips_cipher_algorithms[] = {
      * AES-128 and AES-256 encryption under an application's own nonce is
      * outside the claim (README, audit page 03). No TLS suite uses AES-192:
      * a caller's nonce is refused there. */
-    {"AES-256-GCM:id-aes256-GCM:2.16.840.1.101.3.4.1.46", "provider=gofips,fips=yes", gofips_cipher_dispatch,
+    {"AES-256-GCM:id-aes256-GCM:2.16.840.1.101.3.4.1.46", "provider=gofips,fips=yes", gofips_gcm256_dispatch,
      "AES-256-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under TLS record nonces, or nonces generated by the module, SP 2.7)"},
-    {"AES-192-GCM:id-aes192-GCM:2.16.840.1.101.3.4.1.26", "provider=gofips,fips=yes", gofips_cipher192_dispatch,
+    {"AES-192-GCM:id-aes192-GCM:2.16.840.1.101.3.4.1.26", "provider=gofips,fips=yes", gofips_gcm192_dispatch,
      "AES-192-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under nonces generated by the module, SP 2.7)"},
-    {"AES-128-GCM:id-aes128-GCM:2.16.840.1.101.3.4.1.6", "provider=gofips,fips=yes", gofips_cipher128_dispatch,
+    {"AES-128-GCM:id-aes128-GCM:2.16.840.1.101.3.4.1.6", "provider=gofips,fips=yes", gofips_gcm128_dispatch,
      "AES-128-GCM (Go Cryptographic Module v1.0.0, CMVP #5247; encryption under TLS record nonces, or nonces generated by the module, SP 2.7)"},
     {"AES-256-CBC:AES256:2.16.840.1.101.3.4.1.42", "provider=gofips,fips=yes", gofips_cbc256_dispatch,
      "AES-256-CBC (Go Cryptographic Module v1.0.0, CMVP #5247)"},
@@ -1399,33 +1267,6 @@ const OSSL_ALGORITHM gofips_sig_algorithms[] = {
     {"HMAC", "provider=gofips,fips=yes", gofips_hmac_sig_dispatch,
      "HMAC with SHA-2 or SHA-3, keys of 112 bits or more; TLS 1.3 PSK binder (Go Cryptographic Module v1.0.0, CMVP #5247)"},
     {NULL, NULL, NULL, NULL},
-};
-
-/* SHA-512 digest op (same ids as SHA-256 digest op) */
-extern void *gofips_digest512_newctx(void *provctx);
-extern void *gofips_digest512_dupctx(void *src);
-extern int gofips_digest512_init(void *dctx, const OSSL_PARAM params[]);
-extern int gofips_digest512_update(void *dctx, const unsigned char *in, size_t inl);
-extern int gofips_digest512_final(void *dctx, unsigned char *out, size_t *outl, size_t outsz);
-extern void gofips_digest512_freectx(void *dctx);
-extern int gofips_digest512_get_params(OSSL_PARAM params[]);
-extern int gofips_digest512_get_ctx_params(void *dctx, OSSL_PARAM params[]);
-extern int gofips_digest512_set_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest512_gettable_ctx_params(void *dctx, const OSSL_PARAM params[]);
-extern const OSSL_PARAM *gofips_digest512_settable_ctx_params(void *dctx, void *provctx);
-
-const OSSL_DISPATCH gofips_digest512_dispatch[] = {
-    {OSSL_FUNC_DIGEST_NEWCTX, (OSSL_FUNC)gofips_digest512_newctx},
-    {OSSL_FUNC_DIGEST_INIT, (OSSL_FUNC)gofips_digest512_init},
-    {OSSL_FUNC_DIGEST_UPDATE, (OSSL_FUNC)gofips_digest512_update},
-    {OSSL_FUNC_DIGEST_FINAL, (OSSL_FUNC)gofips_digest512_final},
-    {OSSL_FUNC_DIGEST_FREECTX, (OSSL_FUNC)gofips_digest512_freectx},
-    {OSSL_FUNC_DIGEST_DUPCTX, (OSSL_FUNC)gofips_digest512_dupctx},
-    {OSSL_FUNC_DIGEST_GET_PARAMS, (OSSL_FUNC)gofips_digest512_get_params},
-    {OSSL_FUNC_DIGEST_GET_CTX_PARAMS, (OSSL_FUNC)gofips_digest512_get_ctx_params},
-    {OSSL_FUNC_DIGEST_GETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest512_gettable_ctx_params},
-    {OSSL_FUNC_DIGEST_SETTABLE_CTX_PARAMS, (OSSL_FUNC)gofips_digest512_settable_ctx_params},
-    {0, NULL},
 };
 
 /* TLS13-KDF op, the KDF the TLS 1.3 key schedule fetches

@@ -40,17 +40,18 @@ func TestAESServiceIndicator(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			nonce, sealed, _ = r.seal(buf, testAAD)
+			nonce, sealed, _ = r.seal(nil, buf, testAAD)
 		})
 		data, tag := sealed[:len(buf)], sealed[len(buf):]
 		want("GCM open", true, func() {
-			if pt, err := gcmOpen(block, nonce, data, tag, testAAD); err != nil || !bytes.Equal(pt, buf) {
+			pt := make([]byte, len(data))
+			if err := gcmOpen(block, pt, nonce, data, tag, testAAD); err != nil || !bytes.Equal(pt, buf) {
 				t.Errorf("gcmOpen: %v", err)
 			}
 		})
 		if !fips140.Enforced() {
 			want("GCM open, 96-bit tag", true, func() {
-				if _, err := gcmOpen(block, nonce, data, tag[:12], testAAD); err != nil {
+				if err := gcmOpen(block, nil, nonce, data, tag[:12], testAAD); err != nil {
 					t.Errorf("gcmOpen, short tag: %v", err)
 				}
 			})
@@ -110,7 +111,7 @@ func TestAESOneNonceKind(t *testing.T) {
 		}
 	}
 	r := &randomGCM{seals: gcmMaxRandomSeals}
-	if _, _, err := r.seal(nil, nil); err == nil {
+	if _, _, err := r.seal(nil, nil, nil); err == nil {
 		t.Error("the limit of 2^32 generated nonces is not enforced")
 	}
 }

@@ -27,13 +27,13 @@ evidence each release attaches (audit page 10).
 ## Files
 
 - `provider.go`, cgo exports: `OSSL_provider_init`, provider-level
-  params/teardown/query/random-bytes, the digest operation (newctx/init/
-  update/final/freectx + param handling), and the RAND operation
+  params/teardown/query/random-bytes, and the RAND operation
   (a CTR-DRBG-shaped pass-through to `crypto/rand`, which in FIPS mode is
-  the module's SP 800-90A DRBG; see "RAND / DRBG status" below). SHA-256 via
-  `crypto/sha256` (routes through `crypto/internal/fips140/sha256` when
-  `GOFIPS140=v1.0.0`); RAND via `crypto/rand`.
-- `tls.go`, the TLS surface: SHA-384/512, HMAC, HKDF, TLS13-KDF, AES-GCM,
+  the module's SP 800-90A DRBG; see "RAND / DRBG status" below).
+- `sha2.go`, the SHA-2 digests. `sha2_dispatch.c`, their contexts and
+  dispatch tables: short input is collected in C, so that a short message
+  takes one call into Go.
+- `tls.go`, the TLS surface: SHA-1, HMAC, HKDF, TLS13-KDF, AES-GCM,
   EC key management, ECDH and ECDSA. `ec_curves.go`, the EC curves and the
   ECDSA hashes. `ed25519.go`, Ed25519. `mlkem.go`, ML-KEM and its TLS 1.3
   hybrid with P-384. `gcm_tls13.go`, AES-GCM
@@ -41,9 +41,10 @@ evidence each release attaches (audit page 10).
   (TLS1-PRF) and TLS 1.2 GCM records. `hmac_pkey.go`, HMAC as a key and a
   signature (the TLS 1.3 PSK binder).
 - `gcm_general.go`, AES-GCM with nonces the module generates, and general
-  GCM decryption. `aesmodes.go`, AES-CBC and AES-CTR. `sha2_short.go`,
-  SHA-224, SHA-512/224 and SHA-512/256. `aes_sha2_dispatch.c`, their
-  dispatch tables.
+  GCM decryption. `aesmodes.go`, AES-CBC and AES-CTR. `scratch.go`, their
+  buffer handling. `aes_dispatch.c` and `cipher_state.h`, the C side of the
+  AES contexts, which answers size and tag queries without calling Go, and
+  the dispatch tables.
 - `algid.go`, the algorithm identifiers written into signed certificates.
 - `cmac.go`, CMAC and KBKDF, over the module functions `cmac_module.go`
   binds. `cshake.go`, cSHAKE.
@@ -63,6 +64,8 @@ evidence each release attaches (audit page 10).
 - `testdata/approved-algorithms.txt`, every algorithm the module is
   validated for and how gofips serves it. CI fails if the list and the
   provider disagree.
+- `testdata/evp_bench.c`, the speed of digests and ciphers against the
+  default provider (audit page 07).
 - `testdata/capture/`, the evidence capture the release workflow runs
   for each release's evidence bundle.
 

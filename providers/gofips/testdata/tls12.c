@@ -14,6 +14,7 @@
  * Run:    GODEBUG=fips140=on ./tls12 <dir containing gofips.so>
  */
 #include <openssl/kdf.h>
+#include <openssl/core_dispatch.h>
 #include <openssl/core_names.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -423,10 +424,17 @@ static int iv_ptr(EVP_CIPHER_CTX *c, const char *which, unsigned char *got, size
     return 1;
 }
 
-typedef uint64_t (*newctx_fn)(void *);
-typedef int (*init_fn)(uint64_t, const unsigned char *, size_t, const unsigned char *, size_t, const OSSL_PARAM *);
-typedef int (*update_fn)(uint64_t, unsigned char *, size_t *, size_t, const unsigned char *, size_t);
-typedef void (*free_fn)(uint64_t);
+typedef void *(*newctx_fn)(void *);
+typedef int (*init_fn)(void *, const unsigned char *, size_t, const unsigned char *, size_t, const OSSL_PARAM *);
+typedef int (*update_fn)(void *, unsigned char *, size_t *, size_t, const unsigned char *, size_t);
+typedef void (*free_fn)(void *);
+
+static void (*entry(const OSSL_DISPATCH *d, int id))(void) {
+    for (; d && d->function_id; d++)
+        if (d->function_id == id) return d->function;
+    return NULL;
+}
+
 
 static void case_params2(void) {
     static const unsigned char key[16] = "a GCM key, 16 b", iv[12] = {9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1},
@@ -508,17 +516,18 @@ static void case_params2(void) {
      * same key still continues its record sequence afterwards. EVP sizes
      * the key from the algorithm, so this calls the provider directly. */
     void *so = dlopen(so_path, RTLD_NOW | RTLD_NOLOAD);
-    newctx_fn nw = so ? (newctx_fn)dlsym(so, "gofips_cipher128_newctx") : NULL;
-    init_fn ei = so ? (init_fn)dlsym(so, "gofips_cipher_encrypt_init") : NULL;
-    update_fn up = so ? (update_fn)dlsym(so, "gofips_cipher_update") : NULL;
-    free_fn fr = so ? (free_fn)dlsym(so, "gofips_cipher_freectx") : NULL;
+    const OSSL_DISPATCH *gt = so ? dlsym(so, "gofips_gcm128_dispatch") : NULL;
+    newctx_fn nw = (newctx_fn)entry(gt, OSSL_FUNC_CIPHER_NEWCTX);
+    init_fn ei = (init_fn)entry(gt, OSSL_FUNC_CIPHER_ENCRYPT_INIT);
+    update_fn up = (update_fn)entry(gt, OSSL_FUNC_CIPHER_UPDATE);
+    free_fn fr = (free_fn)entry(gt, OSSL_FUNC_CIPHER_FREECTX);
     CHECK(nw && ei && up && fr, "direct: the provider's cipher entry points resolve");
     if (nw && ei && up && fr) {
         static const unsigned char key32[32] = "a different key of 32 bytes ...";
         unsigned char iv2[12], ref2[64];
         size_t ol = 0;
         memcpy(iv2, iv, 12); iv2[11] ^= 1;
-        uint64_t h = nw(NULL);
+        void *h = nw(NULL);
         int first = ei(h, key, 16, iv, 12, NULL) == 1 && up(h, NULL, &ol, 0, aad, 5) == 1
                     && up(h, out, &ol, sizeof out, pt, 9) == 1 && ol == 9 && memcmp(out, ref, 9) == 0;
         CHECK(first, "direct: a sealed record matches the default provider");

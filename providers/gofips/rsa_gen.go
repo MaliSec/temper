@@ -10,7 +10,7 @@ package main
 // #include <openssl/core_names.h>
 // #include <openssl/params.h>
 //
-// extern const OSSL_PARAM gofips_rsa_gen_settable_tbl[4];
+// extern const OSSL_PARAM gofips_rsa_gen_settable_tbl[5];
 import "C"
 
 import (
@@ -65,7 +65,8 @@ func (g *rsaGenCtx) set(params *C.OSSL_PARAM) bool {
 			if !getUintParam(p, &v) || v != 2 {
 				return false
 			}
-		case C.OSSL_PKEY_PARAM_RSA_E:
+		case C.OSSL_PKEY_PARAM_RSA_E, "pubexp":
+			// ClickHouse says "pubexp", which OpenSSL's provider ignores.
 			if e := bnFromParam(p); e == nil || !e.IsInt64() || e.Int64() != rsaExponent {
 				return false
 			}

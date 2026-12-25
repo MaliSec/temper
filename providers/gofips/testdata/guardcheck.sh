@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# guardcheck.sh - classify every export wired in the C files:
+# guardcheck.sh - classify every function wired in the C files, and every Go
+# export that the C files call:
 #   - opGuard-wrapped: returns C.int and its first body line delegates to
 #     opGuard (a panic becomes a refusal);
 #   - pointer/handle/void: returns a pointer, a C.uint64_t handle or
@@ -80,6 +81,11 @@ func gofips_unguarded_shape(mctx C.uint64_t) C.int {
 	return 0
 }
 
+//export gofips_unwired_unguarded
+func gofips_unwired_unguarded(st C.uint64_t) C.int {
+	return 0
+}
+
 //export gofips_unguarded_handle
 func gofips_unguarded_handle(mctx C.uint64_t) C.uint64_t {
 	return mctx
@@ -94,9 +100,10 @@ GCEOF
   # only the derive counts as wrapped; the unguarded shape must not.
   echo "$out" | grep -q "1 opGuard-wrapped C.int" || { echo "SELFTEST FAIL: C.int exports misclassified"; exit 1; }
   # the static definition in dispatch.c is the one C-implemented export.
-  echo "$out" | grep -q "1 C-implemented (dispatch.c)" || { echo "SELFTEST FAIL: real C definition misclassified"; exit 1; }
+  echo "$out" | grep -q "1 C-implemented" || { echo "SELFTEST FAIL: real C definition misclassified"; exit 1; }
   echo "$out" | grep -q "MISSING: gofips_gone_from_go" || { echo "SELFTEST FAIL: missing export not detected"; exit 1; }
   echo "$out" | grep -q "UNGUARDED C.int: gofips_unguarded_shape" || { echo "SELFTEST FAIL: unguarded C.int not reported"; exit 1; }
+  echo "$out" | grep -q "UNGUARDED C.int: gofips_unwired_unguarded" || { echo "SELFTEST FAIL: unguarded export called from C not reported"; exit 1; }
   echo "$out" | grep -q "UNGUARDED handle: gofips_unguarded_handle" || { echo "SELFTEST FAIL: unguarded handle not reported"; exit 1; }
   echo "$out" | grep -q "UNGUARDED handle: gofips_cipher_newctx" && { echo "SELFTEST FAIL: guarded handle reported"; exit 1; }
   echo "GUARDCHECK SELFTEST: ALL PASS"
@@ -105,7 +112,8 @@ fi
 
 REPO="${1:?repo root}"
 SRC="$REPO/providers/gofips"
-wired=$(cat "$SRC"/*.c | grep -oE '\(OSSL_FUNC\)(gofips_[a-z0-9_]+)' | sed 's/(OSSL_FUNC)//' | sort -u)
+wired=$({ cat "$SRC"/*.c | grep -oE '\(OSSL_FUNC\)(gofips_[a-z0-9_]+)' | sed 's/(OSSL_FUNC)//'
+  cat "$SRC"/*.go | sed -nE 's|^//export (gofips_[a-z0-9_]+)$|\1|p'; } | sort -u)
 total=0; guarded=0; ptrclass=0; missing=0; cimpl=0; unguarded=0
 for fn in $wired; do
   total=$((total+1))
@@ -147,5 +155,5 @@ for fn in $wired; do
     fi
   fi
 done
-echo "GUARDCHECK: $total wired exports: $guarded opGuard-wrapped C.int, $ptrclass pointer/handle/void class, $cimpl C-implemented (dispatch.c), $missing missing"
+echo "GUARDCHECK: $total functions: $guarded opGuard-wrapped C.int, $ptrclass pointer/handle/void class, $cimpl C-implemented, $missing missing"
 [ "$missing" -eq 0 ] && [ "$unguarded" -eq 0 ] || exit 1

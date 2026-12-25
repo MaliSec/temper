@@ -11,10 +11,7 @@ package main
 // #include <openssl/evp.h>
 // #include <openssl/params.h>
 // #include <stdlib.h>
-//
-// extern const OSSL_PARAM gofips_aesmode_gettable_params_tbl[5];
-// extern const OSSL_PARAM gofips_aesmode_gettable_ctx_params_tbl[7];
-// extern const OSSL_PARAM gofips_aesmode_settable_ctx_params_tbl[4];
+// #include "cipher_state.h"
 import "C"
 
 import (
@@ -126,29 +123,44 @@ func (c *aesModeCtx) blocks(dst, src []byte) {
 	c.iv = next
 }
 
-//export gofips_aesmode_newctx
-func gofips_aesmode_newctx(ctr C.int, keyLen C.int) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		return C.uint64_t(regPut(&aesModeCtx{ctr: ctr != 0, keyLen: int(keyLen)}))
-	})
+// apply runs whole CBC blocks, or any number of CTR bytes. EVP lets the
+// output be the input; a partial overlap needs a copy.
+func (c *aesModeCtx) apply(dst, src []byte) {
+	if !inPlace(dst, src) {
+		src = append([]byte(nil), src...)
+		defer clear(src)
+	}
+	if c.ctr {
+		c.stream.xor(dst, src)
+	} else {
+		c.blocks(dst, src)
+	}
 }
 
-//export gofips_aesmode_freectx
-func gofips_aesmode_freectx(cctx C.uint64_t) {
-	if c := regGetAESMode(uint64(cctx)); c != nil {
+// aesModeOf returns the Go half of a ctx, created on first use.
+func aesModeOf(st *C.gofips_aesmode_state) *aesModeCtx {
+	if st.handle == 0 {
+		st.handle = C.uint64_t(regPut(&aesModeCtx{ctr: st.ctr != 0, keyLen: int(st.keylen)}))
+	}
+	return regGetAESMode(uint64(st.handle))
+}
+
+//export gofips_aesmode_free
+func gofips_aesmode_free(handle C.uint64_t) {
+	if c := regGetAESMode(uint64(handle)); c != nil {
 		withLock(&c.mu, func() {
 			clear(c.buf)
 			c.block, c.stream, c.buf = nil, nil, nil
 			c.ivOut.free()
 		})
 	}
-	regDel(uint64(cctx))
+	regDel(uint64(handle))
 }
 
-//export gofips_aesmode_dupctx
-func gofips_aesmode_dupctx(cctx C.uint64_t) C.uint64_t {
+//export gofips_aesmode_dup
+func gofips_aesmode_dup(handle C.uint64_t) C.uint64_t {
 	return handleGuard(func() C.uint64_t {
-		s := regGetAESMode(uint64(cctx))
+		s := regGetAESMode(uint64(handle))
 		if s == nil {
 			return 0
 		}
@@ -161,20 +173,15 @@ func gofips_aesmode_dupctx(cctx C.uint64_t) C.uint64_t {
 	})
 }
 
-//export gofips_aesmode_encrypt_init
-func gofips_aesmode_encrypt_init(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return aesModeInit(cctx, key, keylen, iv, ivlen, params, true) })
-}
-
-//export gofips_aesmode_decrypt_init
-func gofips_aesmode_decrypt_init(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return aesModeInit(cctx, key, keylen, iv, ivlen, params, false) })
+//export gofips_aesmode_init
+func gofips_aesmode_init(st *C.gofips_aesmode_state, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM, enc C.int) C.int {
+	return opGuard(func() C.int { return aesModeInit(st, key, keylen, iv, ivlen, params, enc != 0) })
 }
 
 // aesModeInit takes the key and the IV together or in separate calls. Every
 // check runs before the ctx changes.
-func aesModeInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM, enc bool) C.int {
-	c := regGetAESMode(uint64(cctx))
+func aesModeInit(st *C.gofips_aesmode_state, key *C.uchar, keylen C.size_t, iv *C.uchar, ivlen C.size_t, params *C.OSSL_PARAM, enc bool) C.int {
+	c := aesModeOf(st)
 	if c == nil {
 		return 0
 	}
@@ -205,16 +212,17 @@ func aesModeInit(cctx C.uint64_t, key *C.uchar, keylen C.size_t, iv *C.uchar, iv
 	}
 	c.noPad, c.block, c.iv0, c.enc = noPad, block, iv0, enc
 	c.restart(iv != nil)
+	st.ready = boolInt(c.ready())
 	return 1
 }
 
-//export gofips_aesmode_update
-func gofips_aesmode_update(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return aesModeUpdate(cctx, out, outl, outsz, in, inl) })
+//export gofips_aesmode_do_update
+func gofips_aesmode_do_update(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	return opGuard(func() C.int { return aesModeUpdate(st, out, outl, outsz, in, inl) })
 }
 
-func aesModeUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	c := regGetAESMode(uint64(cctx))
+func aesModeUpdate(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	c := aesModeOf(st)
 	if c == nil || outl == nil {
 		return 0
 	}
@@ -232,15 +240,14 @@ func aesModeUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t
 	}
 	src := unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))
 	dst := unsafe.Slice((*byte)(unsafe.Pointer(out)), int(outsz))
-	// The input is copied first: EVP lets the output buffer be the input,
-	// and CBC output is offset from it by the buffered bytes.
 	if c.ctr {
 		if len(dst) < len(src) {
 			return 0
 		}
-		data := append([]byte(nil), src...)
-		c.stream.xor(data, data)
-		copy(dst, data)
+		if c.stream.pos == 0 {
+			recordOp("cipher")
+		}
+		c.apply(dst[:len(src)], src)
 		*outl = inl
 		return 1
 	}
@@ -251,22 +258,33 @@ func aesModeUpdate(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t
 	if len(dst) < n {
 		return 0
 	}
-	data := append(append(make([]byte, 0, len(c.buf)+len(src)), c.buf...), src...)
-	c.blocks(data[:n], data[:n])
-	copy(dst, data[:n])
-	c.buf = append([]byte(nil), data[n:]...)
-	clear(data)
+	dst = dst[:n]
+	if len(c.buf) > 0 && overlap(dst, src) {
+		// The output is offset from the input by the buffered bytes.
+		src = append([]byte(nil), src...)
+		defer clear(src)
+	}
+	if len(c.buf) > 0 && n > 0 {
+		k := aesBlock - len(c.buf)
+		first := append(c.buf, src[:k]...)
+		c.blocks(dst[:aesBlock], first)
+		clear(first)
+		c.buf, dst, src = nil, dst[aesBlock:], src[k:]
+	}
+	rest := append([]byte(nil), src[len(dst):]...)
+	c.apply(dst, src[:len(dst)])
+	c.buf = append(c.buf, rest...)
 	*outl = C.size_t(n)
 	return 1
 }
 
-//export gofips_aesmode_final
-func gofips_aesmode_final(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	return opGuard(func() C.int { return aesModeFinal(cctx, out, outl, outsz) })
+//export gofips_aesmode_do_final
+func gofips_aesmode_do_final(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
+	return opGuard(func() C.int { return aesModeFinal(st, out, outl, outsz) })
 }
 
-func aesModeFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	c := regGetAESMode(uint64(cctx))
+func aesModeFinal(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
+	c := aesModeOf(st)
 	if c == nil || outl == nil {
 		return 0
 	}
@@ -322,16 +340,16 @@ func aesModeFinal(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t)
 	return 1
 }
 
-// gofips_aesmode_cipher serves EVP_Cipher: the mode over exactly the bytes
+// gofips_aesmode_do_cipher serves EVP_Cipher: the mode over exactly the bytes
 // given, with no padding or buffering.
 //
-//export gofips_aesmode_cipher
-func gofips_aesmode_cipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return aesModeCipher(cctx, out, outl, outsz, in, inl) })
+//export gofips_aesmode_do_cipher
+func gofips_aesmode_do_cipher(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	return opGuard(func() C.int { return aesModeCipher(st, out, outl, outsz, in, inl) })
 }
 
-func aesModeCipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
-	c := regGetAESMode(uint64(cctx))
+func aesModeCipher(st *C.gofips_aesmode_state, out *C.uchar, outl *C.size_t, outsz C.size_t, in *C.uchar, inl C.size_t) C.int {
+	c := aesModeOf(st)
 	if c == nil || outl == nil {
 		return 0
 	}
@@ -341,13 +359,7 @@ func aesModeCipher(cctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t
 	if !c.ready() || in == nil || out == nil || outsz < inl || len(c.buf) != 0 || (!c.ctr && inl%aesBlock != 0) {
 		return 0
 	}
-	data := append([]byte(nil), unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))...)
-	if c.ctr {
-		c.stream.xor(data, data)
-	} else {
-		c.blocks(data, data)
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), len(data)), data)
+	c.apply(cBytes(out, inl), cBytes(in, inl))
 	*outl = inl
 	recordOp("cipher")
 	return 1
@@ -378,10 +390,10 @@ func gofips_aesmode_get_params(ctr C.int, keyLen C.int, params *C.OSSL_PARAM) C.
 	})
 }
 
-//export gofips_aesmode_get_ctx_params
-func gofips_aesmode_get_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
+//export gofips_aesmode_do_get_ctx_params
+func gofips_aesmode_do_get_ctx_params(st *C.gofips_aesmode_state, params *C.OSSL_PARAM) C.int {
 	return opGuard(func() C.int {
-		c := regGetAESMode(uint64(cctx))
+		c := aesModeOf(st)
 		if c == nil || params == nil {
 			return 0
 		}
@@ -423,10 +435,10 @@ func gofips_aesmode_get_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int 
 	})
 }
 
-//export gofips_aesmode_set_ctx_params
-func gofips_aesmode_set_ctx_params(cctx C.uint64_t, params *C.OSSL_PARAM) C.int {
+//export gofips_aesmode_do_set_ctx_params
+func gofips_aesmode_do_set_ctx_params(st *C.gofips_aesmode_state, params *C.OSSL_PARAM) C.int {
 	return opGuard(func() C.int {
-		c := regGetAESMode(uint64(cctx))
+		c := aesModeOf(st)
 		if c == nil {
 			return 0
 		}
@@ -479,21 +491,6 @@ func aesModeParams(c *aesModeCtx, params *C.OSSL_PARAM) (noPad, skip, ok bool) {
 		}
 	}
 	return noPad, skip, true
-}
-
-//export gofips_aesmode_gettable_params
-func gofips_aesmode_gettable_params(provctx *C.void) *C.OSSL_PARAM {
-	return (*C.OSSL_PARAM)(unsafe.Pointer(&C.gofips_aesmode_gettable_params_tbl[0]))
-}
-
-//export gofips_aesmode_gettable_ctx_params
-func gofips_aesmode_gettable_ctx_params(cctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
-	return (*C.OSSL_PARAM)(unsafe.Pointer(&C.gofips_aesmode_gettable_ctx_params_tbl[0]))
-}
-
-//export gofips_aesmode_settable_ctx_params
-func gofips_aesmode_settable_ctx_params(cctx C.uint64_t, provctx *C.void) *C.OSSL_PARAM {
-	return (*C.OSSL_PARAM)(unsafe.Pointer(&C.gofips_aesmode_settable_ctx_params_tbl[0]))
 }
 
 func boolInt(ok bool) C.int {

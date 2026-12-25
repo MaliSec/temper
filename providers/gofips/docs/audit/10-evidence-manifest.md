@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # 10 Evidence manifest
@@ -65,13 +65,13 @@ program output is changed.
 | E-15 | CMVP certificate #5247 | https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5247 |
 | E-16 | SP 5247 PDF | https://csrc.nist.gov/CSRC/media/projects/cryptographic-module-validation-program/documents/security-policies/140sp5247.pdf |
 | E-17 | AES-128-GCM registration | dispatch.c |
-| E-18 | AES-CBC and AES-CTR registration | dispatch.c, aes_sha2_dispatch.c |
+| E-18 | AES-CBC and AES-CTR registration | dispatch.c, aes_dispatch.c |
 | E-19 | Interop regressions | interop-regression.log (+.js, +run script): gofips client to default server and the reverse both connect |
 | E-20 | Session tickets and TLS 1.3 resumption | node-tls-handshake.js gate 5 (Node server and client), interop-regression.js (tickets on, both directions), tests/smoke-fips.sh (Node and Python servers, resumed connections) |
 | E-21 | Artifact digests | artifact-digests.txt |
 | E-22 | TLS 1.3 over loopback TCP | tls_tcp_handshake.c + tls-tcp-handshake-host.log: gofips on both ends, client and server on separate threads |
 | E-23 | ELF no-libcrypto proof | provider README "soname-agnostic" section + E-14 readelf line |
-| E-24 | Source review | provider.go, tls.go, tls12.go, gcm_tls13.go, gcm_general.go, aesmodes.go, sha2_short.go, hmac_pkey.go, kdf_sha3.go, cmac.go, cmac_module.go, cshake.go, rsa.go, rsa_gen.go, rsa_oaep.go, algid.go, dispatch.c, aes_sha2_dispatch.c, dispatch_cmac_kdf.c, rsa_dispatch.c, dispatch_abi_compat.h, README.md |
+| E-24 | Source review | provider.go, tls.go, tls12.go, gcm_tls13.go, gcm_general.go, aesmodes.go, sha2.go, scratch.go, hmac_pkey.go, kdf_sha3.go, cmac.go, cmac_module.go, cshake.go, rsa.go, rsa_gen.go, rsa_oaep.go, algid.go, dispatch.c, aes_dispatch.c, cipher_state.h, sha2_dispatch.c, dispatch_cmac_kdf.c, rsa_dispatch.c, dispatch_abi_compat.h, README.md |
 | E-25 | In-image TLS bench | bench-control-amd64.log + bench-gofips-amd64.log |
 | E-26 | CI workflows | .github/workflows/temper-build.yml, gofips-suites.yml |
 | E-27 | SSL_CTX_new with valid and invalid module paths | ctx-mechanism-run.txt (+ docs/audit/ctxtest.c) |

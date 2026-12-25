@@ -49,15 +49,16 @@ func newRandomGCM(block cipher.Block) (*randomGCM, error) {
 }
 
 // seal returns the generated nonce, and the ciphertext followed by its tag.
-func (r *randomGCM) seal(plaintext, aad []byte) (nonce, sealed []byte, err error) {
+// It uses scratch for the result when there is room.
+func (r *randomGCM) seal(scratch, plaintext, aad []byte) (nonce, sealed []byte, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.seals >= gcmMaxRandomSeals {
 		return nil, nil, errGCMLimit
 	}
 	r.seals++
-	out := r.aead.Seal(nil, nil, plaintext, aad)
-	return out[:gcmNonceSize:gcmNonceSize], out[gcmNonceSize:], nil
+	out := r.aead.Seal(scratch[:0], nil, plaintext, aad)
+	return append([]byte(nil), out[:gcmNonceSize]...), out[gcmNonceSize:], nil
 }
 
 // randomNonces switches the key to generated nonces. One key takes one kind
@@ -85,33 +86,43 @@ func (t *tls13GCM) randomNonces() (*randomGCM, error) {
 	return r, nil
 }
 
-// gcmOpen verifies the tag, then returns the plaintext.
-func gcmOpen(block cipher.Block, nonce, ciphertext, tag, aad []byte) ([]byte, error) {
+// gcmOpen verifies the tag, then writes the plaintext to dst; a nil dst only
+// verifies.
+func gcmOpen(block cipher.Block, dst, nonce, ciphertext, tag, aad []byte) error {
 	if len(nonce) != gcmNonceSize {
-		return nil, errTLS13NonceSize
+		return errTLS13NonceSize
 	}
 	if len(tag) < gcmMinTag || len(tag) > gcmTagSize {
-		return nil, errGCMTag
+		return errGCMTag
 	}
+	s := getScratch(gcmNonceSize + len(ciphertext) + len(tag))
+	defer s.put()
+	in := append(append(append(s.b[:0], nonce...), ciphertext...), tag...)
 	if len(tag) == gcmTagSize {
 		// Its Open takes any nonce, as a prefix of the ciphertext, and
 		// works in GODEBUG=fips140=only, where cipher.NewGCM does not.
 		a, err := cipher.NewGCMWithRandomNonce(block)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		in := make([]byte, 0, gcmNonceSize+len(ciphertext)+gcmTagSize)
-		in = append(append(append(in, nonce...), ciphertext...), tag...)
-		return a.Open(nil, nil, in, aad)
+		if dst == nil {
+			dst = in
+		}
+		_, err = a.Open(dst[:0], nil, in, aad)
+		return err
 	}
 	// Go refuses this constructor in GODEBUG=fips140=only, so shorter tags
 	// verify only in GODEBUG=fips140=on.
 	a, err := cipher.NewGCMWithTagSize(block, len(tag))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	in := append(append(make([]byte, 0, len(ciphertext)+len(tag)), ciphertext...), tag...)
-	return a.Open(nil, nonce, in, aad)
+	in = in[gcmNonceSize:]
+	if dst == nil {
+		dst = in
+	}
+	_, err = a.Open(dst[:0], nonce, in, aad)
+	return err
 }
 
 // gcmKeystream is the CTR stream GCM encrypts data with: the counter block
@@ -121,66 +132,85 @@ func gcmKeystream(block cipher.Block, nonce []byte) *ctrStream {
 }
 
 // seal encrypts one message under ctx's nonce, or under a nonce the module
-// generates when the caller never set one. Called with ctx.mu held.
-func (ctx *gcmCtx) seal(plaintext []byte) ([]byte, error) {
+// generates when the caller never set one. It writes the ciphertext to dst,
+// which may be the plaintext, and keeps the tag. Called with ctx.mu held.
+func (ctx *gcmCtx) seal(dst, plaintext []byte) error {
+	s := getScratch(gcmNonceSize + len(plaintext) + gcmTagSize)
+	defer s.put()
+	var sealed []byte
+	var err error
 	if ctx.nonce != nil {
 		if ctx.algKeyLen == 24 {
-			return nil, errTLS13Nonce // no protocol nonce for AES-192
+			return errTLS13Nonce // no protocol nonce for AES-192
 		}
-		return ctx.aead.Seal(ctx.nonce, plaintext, ctx.aad)
+		if sealed, err = ctx.aead.SealTo(s.b, ctx.nonce, plaintext, ctx.aad); err != nil {
+			return err
+		}
+	} else {
+		if ctx.callerIV || ctx.tls12 != nil {
+			return errTLS13Nonce
+		}
+		random, err := ctx.aead.randomNonces()
+		if err != nil {
+			return err
+		}
+		if ctx.nonce, sealed, err = random.seal(s.b, plaintext, ctx.aad); err != nil {
+			return err
+		}
+		ctx.generatedIV = true
 	}
-	if ctx.callerIV || ctx.tls12 != nil {
-		return nil, errTLS13Nonce
-	}
-	random, err := ctx.aead.randomNonces()
-	if err != nil {
-		return nil, err
-	}
-	nonce, sealed, err := random.seal(plaintext, ctx.aad)
-	if err != nil {
-		return nil, err
-	}
-	ctx.nonce, ctx.generatedIV = nonce, true
-	return sealed, nil
+	copy(dst, sealed[:len(plaintext)])
+	ctx.tag = append([]byte(nil), sealed[len(plaintext):]...)
+	return nil
 }
 
-// open verifies and decrypts one message. TLS records go through the
-// module's TLS 1.3 GCM; a nonce outside its record sequence, or a short
-// tag, goes through general GCM decryption. Called with ctx.mu held.
-func (ctx *gcmCtx) open(ciphertext []byte) ([]byte, error) {
+// open verifies one message and decrypts it to dst, which may be the
+// ciphertext; a nil dst only verifies. TLS records go through the module's
+// TLS 1.3 GCM; a nonce outside its record sequence, or a short tag, goes
+// through general GCM decryption. Called with ctx.mu held.
+func (ctx *gcmCtx) open(dst, ciphertext []byte) error {
 	if len(ctx.tagIn) == gcmTagSize {
-		in := append(append(make([]byte, 0, len(ciphertext)+gcmTagSize), ciphertext...), ctx.tagIn...)
-		pt, err := ctx.aead.Open(ctx.nonce, in, ctx.aad)
+		err := ctx.openRecord(dst, ciphertext)
 		if !errors.Is(err, errTLS13Nonce) {
-			return pt, err
+			return err
 		}
 	}
 	if ctx.tls12 != nil {
-		return nil, errTLS13Broken
+		return errTLS13Broken
 	}
 	block, err := aes.NewCipher(ctx.key12)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return gcmOpen(block, ctx.nonce, ciphertext, ctx.tagIn, ctx.aad)
+	return gcmOpen(block, dst, ctx.nonce, ciphertext, ctx.tagIn, ctx.aad)
+}
+
+func (ctx *gcmCtx) openRecord(dst, ciphertext []byte) error {
+	s := getScratch(len(ciphertext) + gcmTagSize)
+	defer s.put()
+	in := append(append(s.b[:0], ciphertext...), ctx.tagIn...)
+	if dst == nil {
+		dst = in
+	}
+	_, err := ctx.aead.OpenTo(dst[:0], ctx.nonce, in, ctx.aad)
+	return err
 }
 
 // decryptStream decrypts data that arrives before the tag. As with every
 // OpenSSL provider, the plaintext is unverified until final succeeds: the
 // caller must discard it if final fails.
-func (ctx *gcmCtx) decryptStream(ciphertext []byte) ([]byte, error) {
+func (ctx *gcmCtx) decryptStream(dst, ciphertext []byte) error {
 	if ctx.stream == nil {
 		block, err := aes.NewCipher(ctx.key12)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		ctx.stream = gcmKeystream(block, ctx.nonce)
 	}
 	if uint64(len(ctx.buf))+uint64(len(ciphertext)) > gcmMaxData {
-		return nil, errGCMLimit
+		return errGCMLimit
 	}
 	ctx.buf = append(ctx.buf, ciphertext...)
-	pt := make([]byte, len(ciphertext))
-	ctx.stream.xor(pt, ciphertext)
-	return pt, nil
+	ctx.stream.xor(dst[:len(ciphertext)], ctx.buf[len(ctx.buf)-len(ciphertext):])
+	return nil
 }

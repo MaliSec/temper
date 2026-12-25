@@ -1,8 +1,7 @@
 // Package main builds the gofips OpenSSL provider, whose cryptographic
 // operations run in the Go Cryptographic Module (CMVP #5247, module v1.0.0).
-// This file: OSSL_provider_init, provider params and teardown, the SHA-256
-// digest operation and the RAND operation. The served and refused
-// algorithms are listed in providers/gofips/README.md and audit page 03.
+// This file: OSSL_provider_init, provider params and teardown, and the RAND
+// operation. The served and refused algorithms are listed in providers/gofips/README.md and audit page 03.
 //
 // The Go Cryptographic Module is CMVP #5247 (v1.0.0) when built per its
 // Security Policy §11.1: GOFIPS140=v1.0.0, the unmodified frozen archive,
@@ -22,7 +21,7 @@ package main
 // #include <openssl/core_names.h>
 // #include <openssl/params.h>
 //
-// extern const OSSL_DISPATCH gofips_dispatch_table[19];
+// extern const OSSL_DISPATCH gofips_dispatch_table[9];
 // extern const OSSL_ALGORITHM gofips_digest_algorithms[11];
 // extern const OSSL_ALGORITHM gofips_rand_algorithms[2];
 // extern const OSSL_ALGORITHM gofips_mac_algorithms[2];
@@ -49,12 +48,12 @@ import "C"
 import (
 	"crypto/fips140" // public approved-mode read (Go 1.25+)
 	"crypto/rand"
-	"crypto/sha256" // routes through crypto/internal/fips140/sha256 in FIPS mode
 	"fmt"
 	"os"
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -106,113 +105,38 @@ const (
 // C-side tables (dispatch.c), linked at build time and declared in the cgo
 // preamble below.
 
-// ---- SHA-256 context registry ----
-//
-// Digest contexts stay in Go-owned memory; C sees only an opaque integer
-// handle. This avoids returning Go pointers across cgo (runtime cgocheck
-// forbids unpinned Go pointers in C results) and keeps Go state inside the
-// Go runtime, matching the SP 5247 boundary story (module state in module
-// memory; calling application holds only an identifier).
-type sha256Ctx struct {
-	mu sync.Mutex
-	h  interface {
-		Write([]byte) (int, error)
-		Sum(b []byte) []byte
-	} // hash.Hash; *digest.digest under FIPS mode
-}
-
-var (
-	regMu    sync.Mutex
-	nextHnd  uint64 = 1
-	contexts        = map[uint64]*sha256Ctx{}
-)
-
-// ctxNewWith registers a pre-built sha256 context (used by the TLS layer's
-// dupctx, which clones an existing hash state).
-func ctxNewWith(h interface {
-	Write([]byte) (int, error)
-	Sum(b []byte) []byte
-}) uint64 {
-	regMu.Lock()
-	defer regMu.Unlock()
-	id := nextHnd
-	nextHnd++
-	contexts[id] = &sha256Ctx{h: h}
-	return id
-}
-
-func ctxNew() uint64 {
-	regMu.Lock()
-	defer regMu.Unlock()
-	h := nextHnd
-	nextHnd++
-	contexts[h] = &sha256Ctx{h: sha256.New()}
-	return h
-}
-
-func ctxGet(h uint64) *sha256Ctx {
-	regMu.Lock()
-	defer regMu.Unlock()
-	return contexts[h]
-}
-
-func ctxDel(h uint64) {
-	regMu.Lock()
-	defer regMu.Unlock()
-	if ctx, ok := contexts[h]; ok {
-		withLock(&ctx.mu, func() {
-			ctx.h = nil
-		})
-		delete(contexts, h)
-	}
-}
-
 // callCount counts digest operations actually executed by Go code. Read via
 // temperfips_evidence() from the test harness, this is how the tests prove
 // the SHA-256 work lands in Go rather than in libcrypto's default provider.
-var callMu sync.Mutex
-var callCount int64
+var callCount atomic.Int64
 
-// opCounts records per-operation activity (ECDH/ECDSA/KDF/Cipher/MAC/RAND)
-// across a real handshake. Read via the "temperfips-ops" provider param
-// (JSON-encoded), Node-visible through the C harness, and via
-// temperfips_evidence for the total.
-var opCounts = map[string]int64{}
+// opCounts records per-operation activity across a real handshake. Read via
+// the "temperfips-ops" provider param (JSON-encoded).
+var opNames = [...]string{"ecdh", "ecdsa", "eddsa", "rsa", "kem", "digest", "kdf", "cipher", "mac", "rand"}
+var opCounts [len(opNames)]atomic.Int64
 
-func recordCall() {
-	withLock(&callMu, func() {
-		callCount++
-	})
-}
+func recordCall() { callCount.Add(1) }
 
 func recordOp(name string) {
-	withLock(&callMu, func() {
-		opCounts[name]++
-	})
+	for i, n := range opNames {
+		if n == name {
+			opCounts[i].Add(1)
+			return
+		}
+	}
 }
 
-func getCallCount() int64 {
-	callMu.Lock()
-	defer callMu.Unlock()
-	return callCount
-}
+func getCallCount() int64 { return callCount.Load() }
 
-func getRandCalls() int64 {
-	callMu.Lock()
-	defer callMu.Unlock()
-	return randCalls
-}
+func getRandCalls() int64 { return randCalls.Load() }
 
 func opsJSON() string {
-	callMu.Lock()
-	defer callMu.Unlock()
-	keys := []string{"ecdh", "ecdsa", "eddsa", "rsa", "kem", "digest", "kdf", "cipher", "mac", "rand"}
 	out := "{"
-	for i, k := range keys {
+	for i, k := range opNames {
 		if i > 0 {
 			out += ","
 		}
-		out += fmt.Sprintf("\"%s\":%d", k, opCounts[k])
+		out += fmt.Sprintf("\"%s\":%d", k, opCounts[i].Load())
 	}
 	return out + "}"
 }
@@ -280,7 +204,7 @@ func OSSL_provider_init(
 	}
 	if out != nil {
 		*out = (*C.OSSL_DISPATCH)(unsafe.Pointer(&C.gofips_dispatch_table[0]))
-		dbg("out table assigned (%d entries)", 16)
+		dbg("out table assigned")
 	}
 	if provctx != nil {
 		// Opaque, non-nil provider context; the core passes it back to every
@@ -511,112 +435,7 @@ func gofips_get_reason_strings(provctx *C.void) *C.OSSL_ITEM {
 	return (*C.OSSL_ITEM)(unsafe.Pointer(&C.gofips_reason_strings[0]))
 }
 
-// ---- digest operation (OSSL_FUNC_DIGEST_* 1-17) ----
-
-//export gofips_digest_newctx
-func gofips_digest_newctx(provctx *C.void) C.uint64_t {
-	return handleGuard(func() C.uint64_t {
-		dbg("digest_newctx")
-		_ = provctx
-		h := ctxNew()
-		recordCall() // allocation happens in Go, count it as module activity
-		return C.uint64_t(h)
-	})
-}
-
-//export gofips_digest_init
-func gofips_digest_init(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest_initOp(dctx, params) })
-}
-
-func digest_initOp(dctx C.uint64_t, params *C.OSSL_PARAM) C.int {
-	_ = params
-	ctx := ctxGet(uint64(dctx))
-	if ctx == nil {
-		return 0
-	}
-	withLock(&ctx.mu, func() {
-		ctx.h = sha256.New() // fresh hash each init
-	})
-	return 1
-}
-
-//export gofips_digest_update
-func gofips_digest_update(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	return opGuard(func() C.int { return digestUpdate(dctx, in, inl) })
-}
-
-func digestUpdate(dctx C.uint64_t, in *C.uchar, inl C.size_t) C.int {
-	ctx := ctxGet(uint64(dctx))
-	if ctx == nil || (in == nil && inl > 0) {
-		return 0
-	}
-	b := unsafe.Slice((*byte)(unsafe.Pointer(in)), int(inl))
-	withLock(&ctx.mu, func() { _, _ = ctx.h.Write(b) }) // sha256.Write never errors
-	return 1
-}
-
-//export gofips_digest_final
-func gofips_digest_final(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	return opGuard(func() C.int { return digestFinal(dctx, out, outl, outsz) })
-}
-
-func digestFinal(dctx C.uint64_t, out *C.uchar, outl *C.size_t, outsz C.size_t) C.int {
-	ctx := ctxGet(uint64(dctx))
-	if ctx == nil || out == nil || outl == nil || outsz < 32 {
-		return 0
-	}
-	var sum []byte
-	withLock(&ctx.mu, func() { sum = ctx.h.Sum(nil) })
-	if len(sum) != 32 {
-		return 0
-	}
-	copy(unsafe.Slice((*byte)(unsafe.Pointer(out)), 32), sum)
-	*outl = 32
-	return 1
-}
-
-//export gofips_digest_freectx
-func gofips_digest_freectx(dctx C.uint64_t) {
-	// ctxDel drops the registry entry; the GC reclaims the state. Go's
-	// hash.Hash has no zeroization API.
-	ctxDel(uint64(dctx))
-}
-
-//export gofips_digest_get_params
-func gofips_digest_get_params(params *C.OSSL_PARAM) C.int {
-	return opGuard(func() C.int { return digest_get_paramsOp(params) })
-}
-
-func digest_get_paramsOp(params *C.OSSL_PARAM) C.int {
-	if params == nil {
-		return 0
-	}
-	ok := 1
-	for i := 0; i < paramCount(params); i++ {
-		p := paramAt(params, i)
-		if p.key == nil {
-			break
-		}
-		switch C.GoString(p.key) {
-		case C.OSSL_DIGEST_PARAM_SIZE:
-			if !setUint(p, 32) {
-				ok = 0
-			}
-		case C.OSSL_DIGEST_PARAM_BLOCK_SIZE:
-			if !setUint(p, 64) {
-				ok = 0
-			}
-		}
-	}
-	return C.int(ok)
-}
-
-//export gofips_digest_gettable_params
-func gofips_digest_gettable_params(params *C.OSSL_PARAM) *C.OSSL_PARAM {
-	_ = params
-	return nil
-}
+// ---- SHA-256 context parameters (the digest itself is in sha2.go) ----
 
 //export gofips_digest_get_ctx_params
 func gofips_digest_get_ctx_params(dctx unsafe.Pointer, params *C.OSSL_PARAM) C.int {
@@ -674,19 +493,6 @@ func digest_set_ctx_paramsOp(dctx unsafe.Pointer, params *C.OSSL_PARAM) C.int {
 	return 0
 }
 
-//export gofips_digest_gettable_ctx_params
-func gofips_digest_gettable_ctx_params(dctx unsafe.Pointer, params *C.OSSL_PARAM) *C.OSSL_PARAM {
-	_ = dctx
-	_ = params
-	return nil
-}
-
-//export gofips_digest_settable_ctx_params
-func gofips_digest_settable_ctx_params(dctx, provctx unsafe.Pointer) *C.OSSL_PARAM {
-	_, _ = dctx, provctx
-	return nil // no settable parameters
-}
-
 // ---- EVP_RAND: CTR-DRBG-shaped RAND backed by Go crypto/rand ----
 //
 // Node's CSPRNG bootstrap (ncrypto::CSPRNG) resolves a RAND algorithm
@@ -730,7 +536,7 @@ var (
 
 // randCalls counts generate calls served by Go (evidence hook, read via
 // the digest-level "temperfips-callcount" param and temperfips_evidence).
-var randCalls int64
+var randCalls atomic.Int64
 
 //export gofips_rand_newctx
 func gofips_rand_newctx(provctx *C.void, parent *C.void, parentCalls *C.OSSL_DISPATCH) C.uint64_t {
@@ -809,9 +615,7 @@ func rand_generateOp(vctx C.uint64_t, out *C.uchar, outlen C.size_t, strength C.
 		dbg("rand_generate failed: %v", err)
 		return 0
 	}
-	withLock(&callMu, func() {
-		randCalls++
-	})
+	randCalls.Add(1)
 	recordOp("rand")
 	return 1
 }

@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-23
+last_updated: 2026-12-24
 ---
 
 # 05 Fail-closed security case
@@ -42,21 +42,23 @@ only to the exclusive config.
 
 ## Panic containment across the export surface
 
-Every dispatch-wired export is in one of three classes. `guardcheck.sh`
+Every dispatch-wired function, and every Go function that C calls, is in
+one of three classes. `guardcheck.sh`
 fails CI on an export it cannot classify; the capture in each release's
 evidence bundle has the counts (`guardcheck-classification.log`):
-- opGuard (panic -> refusal, never success): every wired
+- opGuard (panic -> refusal, never success): every Go
   export returning C.int.
 - Pointer/handle/void class: unguarded. These return handles,
   pointers or nothing; a panic in one aborts the host, because a panic
   cannot unwind through a C frame. The claim for this class is input
   hygiene, not panic recovery: each body validates inputs and fails
   closed (0/nil) on a hostile handle; panictest.c drives every
-  family's hostile shapes (E-34). Unwired:
-  gofips_digest_gettable_params (always nil, breaks OpenSSL 3.0.x).
-- C-implemented: the SHA-3 and SHAKE newctx and get_params
-  wrappers and the TLS capability callbacks in dispatch.c (no Go
-  source).
+  family's hostile shapes (E-34).
+- C-implemented: the SHA-2 and AES contexts (sha2_dispatch.c,
+  aes_dispatch.c), the SHA-3 and SHAKE newctx and get_params wrappers, and
+  the TLS capability callbacks in dispatch.c. The AES contexts answer only
+  size queries, and a final or tag query for a message Go has completed;
+  keys, nonces and tags are checked in Go.
 
 Process-death tests cover the NULL-buffer BN shape (audreg bn-null/a) and
 13 parameter shapes (paramshape13.c, differential against the default
