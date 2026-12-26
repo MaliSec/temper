@@ -462,7 +462,14 @@ func hmacHashFromName(name string) cryptoc.Hash {
 	if !ok {
 		return 0 // fail closed
 	}
-	switch h := fn(); {
+	return hashID(fn())
+}
+
+// hashID names the hash behind h, or returns 0.
+func hashID(h hash.Hash) cryptoc.Hash {
+	switch {
+	case h.Size() == 20 && h.BlockSize() == 64:
+		return cryptoc.SHA1
 	case h.Size() == 28 && h.BlockSize() == 64:
 		return cryptoc.SHA224
 	case h.Size() == 28 && h.BlockSize() == 128:

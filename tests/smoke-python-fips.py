@@ -228,9 +228,44 @@ r = subprocess.run([sys.executable, "-c",
                     "raise SystemExit('md5 computed')"], env={}, capture_output=True, text=True)
 assert r.returncode == 0 and "unsupported" in r.stdout, "child started without OPENSSL_CONF: " + r.stdout + r.stderr
 
+# Forked children: each gets a Go runtime of its own. With the parent's, a
+# child hangs after some MB of TLS.
+FORK = r"""
+import multiprocessing as mp, ssl, sys
+def work(q):
+    cert = sys.argv[1]
+    s = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); s.load_cert_chain(cert + "/cert.pem", cert + "/key.pem")
+    c = ssl.create_default_context(cafile=cert + "/cert.pem")
+    for _ in range(20):
+        a, b = ssl.MemoryBIO(), ssl.MemoryBIO()
+        cl, sv = c.wrap_bio(a, b, server_hostname="localhost"), s.wrap_bio(b, a, server_side=True)
+        for _ in range(4):
+            for end in (cl, sv):
+                try: end.do_handshake()
+                except ssl.SSLWantReadError: pass
+        for _ in range(640):
+            sv.write(bytes(16384)); n = 0
+            while n < 16384: n += len(cl.read(16384))
+    q.put("ok")
+if __name__ == "__main__":
+    ssl.create_default_context()
+    ctx = mp.get_context(sys.argv[2]); q = ctx.SimpleQueue()
+    ps = [ctx.Process(target=work, args=(q,)) for _ in range(3)]
+    for p in ps: p.start()
+    for p in ps: p.join(60)
+    codes = [p.exitcode for p in ps]
+    for p in ps: p.kill()
+    raise SystemExit(codes != [0, 0, 0] and f"exit codes {codes} (None: hung)")
+"""
+with tempfile.TemporaryDirectory() as d:
+    with open(d + "/forked.py", "w") as f:
+        f.write(FORK)
+    for method in ("fork", "forkserver", "spawn"):
+        r = subprocess.run([sys.executable, "-W", "ignore", d + "/forked.py", "/tls", method], capture_output=True, text=True)
+        assert r.returncode == 0, f"TLS in children, {method}: " + r.stdout + r.stderr
+
 # multiprocessing defaults to forkserver on every line (Python 3.14 does;
-# 3.13 through packages/python-fips-3.13/sitecustomize.py): a fork()ed child
-# can hang in the provider's Go runtime.
+# 3.13 through packages/python-fips-3.13/sitecustomize.py).
 r = subprocess.run([sys.executable, "-c", "import multiprocessing as m; print(m.get_start_method(), m.get_all_start_methods()[0])"],
                    capture_output=True, text=True)
 assert r.stdout.split() == ["forkserver", "forkserver"], "multiprocessing start method: " + r.stdout + r.stderr

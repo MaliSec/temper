@@ -51,6 +51,7 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -174,20 +175,25 @@ func fipsModeOn() bool {
 	default:
 		return false
 	}
-	for _, kv := range strings.Split(os.Getenv("GODEBUG"), ",") {
-		kv = strings.TrimSpace(kv)
-		if strings.HasPrefix(kv, "fips140=") {
-			v := strings.TrimPrefix(kv, "fips140=")
-			switch v {
-			case "off", "0":
-				return false
-			case "on", "only", "debug", "1":
-				return true
-			}
-		}
+	switch godebugFIPS(os.Getenv("GODEBUG")) {
+	case "off", "0":
+		return false
 	}
 	// No explicit setting: GOFIPS140=v1.0.0 build default = on.
 	return true
+}
+
+// godebugFIPS is the first valid fips140 setting in a GODEBUG value, or "".
+func godebugFIPS(godebug string) string {
+	for _, kv := range strings.Split(godebug, ",") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(kv), "fips140="); ok {
+			switch v {
+			case "off", "0", "on", "only", "debug", "1":
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 //export OSSL_provider_init
@@ -200,6 +206,10 @@ func OSSL_provider_init(
 	dbg("OSSL_provider_init called")
 	if !fipsModeOn() {
 		dbg("init REFUSED: Go FIPS mode disabled (GODEBUG=fips140=off), exclusive-FIPS gate")
+		return 0
+	}
+	if preemptsBySignal() {
+		dbg("init REFUSED: linked without asyncpreemptoff=1")
 		return 0
 	}
 	if out != nil {
@@ -222,11 +232,25 @@ func OSSL_provider_init(
 	return 1
 }
 
+// godebugDefault holds the settings the library was linked with:
+//
+//	-ldflags=-X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1
+//
+//go:linkname godebugDefault runtime.godebugDefault
+var godebugDefault string
+
+// preemptsBySignal: linked without asyncpreemptoff=1, Go uses SIGURG for
+// itself and its threads take the host's (host_signals.c).
+func preemptsBySignal() bool {
+	return !slices.Contains(strings.Split(godebugDefault, ","), "asyncpreemptoff=1")
+}
+
 var provCtx3, provCtx4 byte
 
 // coreIsOSSL3: the provider context was created by an OpenSSL 3 core.
 func coreIsOSSL3(provctx *C.void) bool {
-	return unsafe.Pointer(provctx) == unsafe.Pointer(&provCtx3)
+	return unsafe.Pointer(provctx) == unsafe.Pointer(&provCtx3) ||
+		slices.Contains(provCtxInherited, uint64(uintptr(unsafe.Pointer(provctx))))
 }
 
 // ---- provider-level functions (OSSL_FUNC_PROVIDER_* ≥1024) ----

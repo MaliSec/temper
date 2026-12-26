@@ -5,7 +5,7 @@
 package:
   name: temper-gofips
   version: 0.1.0
-  epoch: 8
+  epoch: 9
   description: OpenSSL provider backed by the Go Cryptographic Module (CMVP #5247)
   copyright:
     - license: Apache-2.0
@@ -89,8 +89,9 @@ pipeline:
 
   - name: Build the provider
     runs: |
-      go build -ldflags=-checklinkname=0 -buildmode=c-shared -o gofips.so .
+      go build "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o gofips.so .
       go version -m gofips.so | awk '$1 == "build" && $2 == "GOFIPS140=v1.0.0-c2097c7c" {found=1} END {exit !found}'
+      gcc -O2 -Wall -Wextra -Werror -shared -fPIC -o onstack.so onstack/onstack.c
       # The provider gets libcrypto through core callbacks only: a direct
       # libcrypto symbol fails to resolve in hosts that load libcrypto
       # privately (Python's _hashlib).
@@ -101,5 +102,9 @@ pipeline:
   - name: Install
     runs: |
       install -Dm755 gofips.so "${{targets.destdir}}/usr/lib/ossl-modules/gofips.so"
+      # Every program in the image loads onstack.so (see onstack/onstack.c).
+      install -Dm755 onstack.so "${{targets.destdir}}/usr/lib/gofips/onstack.so"
       install -Dm644 openssl-gofips.cnf "${{targets.destdir}}/etc/ssl/openssl-gofips.cnf"
       install -Dm644 openssl-gofips.cnf "${{targets.destdir}}/etc/ssl/openssl.cnf"
+      echo /usr/lib/gofips/onstack.so > "${{targets.destdir}}/etc/ld.so.preload"
+      chmod 0644 "${{targets.destdir}}/etc/ld.so.preload"

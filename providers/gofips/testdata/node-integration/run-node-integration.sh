@@ -92,7 +92,7 @@ step "Build provider variants (soname-agnostic: no libcrypto DT_NEEDED)"
 (
   cd "$PROV"
   CGO_ENABLED=1 GOFIPS140=v1.0.0 \
-  go build -tags gofips_debug -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/temperfips.so" .
+  go build -tags gofips_debug -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$WORK/temperfips.so" .
   # poisoned variant: first SHA-256 output byte flipped
   POISON_SRC="$(mktemp -d /tmp/gofips-poison-XXXXXX)"
   cp "$PROV"/*.go "$PROV"/*.c "$PROV"/*.h "$PROV/go.mod" "$POISON_SRC/"
@@ -108,7 +108,7 @@ s = s.replace(line, line + "\n\t\ts[0] ^= 0xFF // POISON experiment only")
 open(p, "w").write(s)
 PYEOF
   (cd "$POISON_SRC" && \
-    CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared \
+    CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared \
     -o "$WORK/temperfips-poison.so" .)
   rm -rf "$POISON_SRC"
 )
