@@ -153,6 +153,85 @@ static int wait_all(pid_t *p, int n, int seconds, const char *what) {
     return bad + hung;
 }
 
+/* Threads that hold provider locks, or fork inside a provider callback, while
+ * the parent forks. */
+static EVP_RAND_CTX *shared_rand;
+static void *rand_worker(void *a) {
+    unsigned char out[32];
+    while (!stop) if (EVP_RAND_generate(shared_rand, out, sizeof out, 0, 0, NULL, 0) != 1) { failures++; break; }
+    return a;
+}
+static int fork_in_export(const OSSL_PARAM p[], void *arg) {
+    pid_t c = fork();
+    int st = -1;
+    (void)p;
+    if (c == 0) _exit(!sign_verify(key[0], 0));
+    waitpid(c, &st, 0);
+    if (st != 0) (*(int *)arg)++;
+    return 1;
+}
+static void *export_worker(void *a) {
+    int bad = 0;
+    while (!stop) if (EVP_PKEY_export(key[1], EVP_PKEY_KEYPAIR, fork_in_export, &bad) != 1) bad++;
+    failures += bad;
+    return a;
+}
+static void on_alarm(int sig) {
+    static const char m[] = "the parent hangs in fork()\nFORK TEST FAILED\n";
+    (void)sig;
+    (void)!write(1, m, sizeof m - 1);
+    _exit(3);
+}
+static int locks(int rounds) {
+    struct sigaction sa = {.sa_handler = on_alarm, .sa_flags = SA_ONSTACK};
+    EVP_RAND *m = EVP_RAND_fetch(NULL, "CTR-DRBG", NULL);
+    pthread_t t[5];
+    pid_t p;
+    int i, st, bad = 0;
+    shared_rand = EVP_RAND_CTX_new(m, NULL);
+    CHECK("setup shared RAND", shared_rand && EVP_RAND_instantiate(shared_rand, 0, 0, NULL, 0, NULL) == 1);
+    sigaction(SIGALRM, &sa, NULL);
+    alarm(60);
+    for (i = 0; i < 5; i++) pthread_create(&t[i], NULL, i < 4 ? rand_worker : export_worker, NULL);
+    for (i = 0; i < rounds; i++) {
+        if ((p = fork()) == 0) _exit(0);
+        waitpid(p, &st, 0);
+        bad += st != 0;
+    }
+    stop = 1;
+    for (i = 0; i < 5; i++) pthread_join(t[i], NULL);
+    stop = 0;
+    alarm(0);
+    printf("%-34s %d forks, %d failed\n", "forked while locks are held", rounds, bad + failures);
+    return bad;
+}
+
+/* Handlers registered before gofips is loaded run between its save and the
+ * fork, and in the child before its own handler. */
+static int handlers_on;
+static EVP_PKEY *swapped;
+static void host_prepare(void) {
+    if (!handlers_on) return;
+    EVP_PKEY_free(swapped);
+    swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+}
+static void host_child(void) {
+    if (handlers_on) CHECK("a child handler of the host", swapped && sign_verify(swapped, 0));
+}
+static int handlers(void) {
+    pid_t p;
+    handlers_on = 1;
+    swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+    if ((p = fork()) == 0) {
+        handlers_on = 0;
+        CHECK("a key made while forking", sign_verify(swapped, 0));
+        checks(1);
+        _exit(failures != 0);
+    }
+    handlers_on = 0;
+    return wait_all(&p, 1, 15, "forked with handlers of the host");
+}
+
 int main(int argc, char **argv) {
     int secs = argc > 2 ? atoi(argv[2]) : 5, bad = 0, i, fd[2];
     unsigned char r[9][16];
@@ -167,6 +246,7 @@ int main(int argc, char **argv) {
         backtrace(f, 1); /* loads libgcc now, not in the handler */
         sigaction(SIGUSR1, &sa, NULL);
     }
+    pthread_atfork(host_prepare, NULL, host_child);
     OSSL_PROVIDER_set_default_search_path(NULL, argv[1]);
     if (!OSSL_PROVIDER_load(NULL, "gofips")) return 2;
     setup();
@@ -206,6 +286,8 @@ int main(int argc, char **argv) {
         _exit(wait_all(p, 2, 15, "grandchildren") != 0 || failures);
     }
     bad += wait_all(p, 1, 25, "child that forks");
+    bad += handlers();
+    bad += locks(150);
 
 threads:
     for (i = 0; i < 4; i++) pthread_create(&t[i], NULL, worker, i % 2 ? t : NULL);

@@ -95,7 +95,8 @@ last_updated: 2026-12-24
   factor signs nothing (E-46).
 - The provider zeroes its own copy of an RSA private key when the key is
   freed. The module has no zeroization call for the copy it holds (SP Table
-  16: zeroized on reboot or unload).
+  16: zeroized on reboot or unload). In a forked child this covers the
+  child's copy of the key, not the one inherited in the parent's memory.
 - An RSA private key, or an EC key with explicit curve parameters, that
   gofips refuses at import can remain a libcrypto legacy key object.
   Every cryptographic operation on it fails, and a certificate chain

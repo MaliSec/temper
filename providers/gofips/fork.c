@@ -61,7 +61,9 @@ static struct stat image_id;
 /* The gate. Calls into Go are counted, spread over cache lines so that threads
  * do not slow each other down. A fork closes the gate, waits for the calls
  * that are running, and opens it afterwards. A nested call (Go, an OpenSSL
- * callback, Go again) passes: its outer call is what the fork waits for. */
+ * callback, Go again) passes: its outer call is what the fork waits for. So
+ * does a thread that holds a lock taken in an earlier call: others may be
+ * waiting for that lock inside Go. */
 #define GATE_SLOTS 64
 static struct {
     unsigned calls;
@@ -109,6 +111,10 @@ static void gate_open(void) {
     __atomic_store_n(&gate_closed, 0, __ATOMIC_SEQ_CST);
     syscall(SYS_futex, &gate_closed, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
 }
+
+/* Called from Go, between a call that takes a lock and the one that drops it. */
+void gofips_gate_hold(void) { my_calls++; }
+void gofips_gate_release(void) { my_calls--; }
 
 static void drop_state(void) {
     if (state == NULL) return;
@@ -180,11 +186,32 @@ static void start_copy(void) {
     __atomic_store_n(&next_call, (go_call *)((intptr_t)__wrap_crosscall2 + next_offset), __ATOMIC_RELEASE);
 }
 
+/* Between the save and the fork, and until our child handler has run, handlers
+ * of the host may still call the provider. Set in the forking thread only. */
+static __thread pid_t preparing;
+static __thread unsigned preparing_calls;
+
+static void save_state(void) {
+    preparing = 0; /* the save is itself a call into Go */
+    drop_state();
+    state = gofips_fork_save(&state_len);
+    preparing = getpid();
+    preparing_calls = my_calls;
+}
+
+static void after_fork_child(void) {
+    preparing = 0;
+    forked = 1;
+    pthread_mutex_init(&mu, NULL);
+}
+
 void __wrap_crosscall2(void (*fn)(void *), void *args, int n, size_t ctxt) {
+    if (__builtin_expect(preparing != 0, 0) && preparing != getpid()) after_fork_child();
     if (__builtin_expect(!forked, 1)) {
         gate_enter();
         __real_crosscall2(fn, args, n, ctxt);
         gate_leave();
+        if (__builtin_expect(preparing != 0, 0) && my_calls == preparing_calls) save_state();
         return;
     }
     if (__atomic_load_n(&next_call, __ATOMIC_ACQUIRE) == NULL) {
@@ -203,24 +230,25 @@ __attribute__((visibility("default"))) int gofips_fork_adopt(const unsigned char
 }
 
 static void before_fork(void) {
+    /* A callback that forks is in a call. Another thread's fork must not wait
+     * for that call while this one waits for the mutex. */
+    unsigned *own = !forked && my_calls > 0 ? &gate[my_slot - 1].calls : NULL;
+    if (own) __atomic_fetch_sub(own, 1, __ATOMIC_SEQ_CST);
     pthread_mutex_lock(&mu);
+    if (own) __atomic_fetch_add(own, 1, __ATOMIC_SEQ_CST);
     if (forked) return; /* the copy has a handler of its own */
     gate_close();
-    state = gofips_fork_save(&state_len);
+    save_state();
     open_image();
 }
 
 static void after_fork_parent(void) {
     if (!forked) {
+        preparing = 0;
         drop_state();
         gate_open();
     }
     pthread_mutex_unlock(&mu);
-}
-
-static void after_fork_child(void) {
-    forked = 1;
-    pthread_mutex_init(&mu, NULL);
 }
 
 __attribute__((constructor)) static void fork_init(void) {

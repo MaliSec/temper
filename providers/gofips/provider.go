@@ -42,6 +42,8 @@ package main
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
 // extern const OSSL_ALGORITHM *gofips_digest_table(int ossl3);
+// extern void gofips_gate_hold(void);
+// extern void gofips_gate_release(void);
 // extern int gofips_core_is_ossl3(const OSSL_CORE_HANDLE *handle, const OSSL_DISPATCH *in);
 import "C"
 
@@ -184,9 +186,10 @@ func fipsModeOn() bool {
 	return true
 }
 
-// godebugFIPS is the first valid fips140 setting in a GODEBUG value, or "".
+// godebugFIPS is the last valid fips140 setting in a GODEBUG value, the one
+// the runtime uses, or "".
 func godebugFIPS(godebug string) string {
-	for _, kv := range strings.Split(godebug, ",") {
+	for _, kv := range slices.Backward(strings.Split(godebug, ",")) {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(kv), "fips140="); ok {
 			switch v {
 			case "off", "0", "on", "only", "debug", "1":
@@ -694,6 +697,7 @@ func rand_lockOp(vctx C.uint64_t) C.int {
 		return 0
 	}
 	ctx.mu.Lock()
+	C.gofips_gate_hold()
 	return 1
 }
 
@@ -706,6 +710,7 @@ func gofips_rand_unlock(vctx C.uint64_t) {
 		return
 	}
 	ctx.mu.Unlock()
+	C.gofips_gate_release()
 }
 
 //export gofips_rand_get_ctx_params
