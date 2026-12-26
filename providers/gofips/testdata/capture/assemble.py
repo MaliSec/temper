@@ -28,7 +28,7 @@ USER = getpass.getuser()
 ENV = ("Linux x86_64, go1.26.11, OpenSSL 4.0.3 headers and libraries, "
        "CGO_ENABLED=1, GOFIPS140=v1.0.0, -buildvcs=false")
 ENV_COMPAT = ENV.replace("OpenSSL 4.0.3 headers and libraries", "OpenSSL 4.0.3 headers")
-BUILD = "GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o <dir>/gofips.so ."
+BUILD = "GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false '-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1' -buildmode=c-shared -o <dir>/gofips.so ."
 REDACTED = "# Debug-trace values of the throwaway test key and shared secret are redacted."
 
 
@@ -217,7 +217,7 @@ write(T / "mode-matrix-run.log", header("Build/mode matrix and release-binary tr
       + body(OUT / "mode-matrix-run.body"))
 write(T / "acceptance-default-build.log", header(
     "provider_acceptance.c against a build without GOFIPS140 (E-02).",
-    "Build: CGO_ENABLED=1 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/temperfips-default.so .",
+    "Build: CGO_ENABLED=1 go build -buildvcs=false '-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1' -buildmode=c-shared -o /tmp/temperfips-default.so .",
     "Run: GOFIPS_SO=/tmp/temperfips-default.so provider_acceptance",
     "The exclusive-FIPS gate refuses the unstamped build at provider init, so the load check",
     "fails; the default-provider positive controls run first and pass.", so=False)
@@ -301,7 +301,7 @@ Cross-build (golang:1.26.11 container, Debian arm64 OpenSSL {OSSL_A64} headers
 from the libssl-dev:arm64 multiarch package):
   GOARCH=arm64 CC=aarch64-linux-gnu-gcc CGO_ENABLED=1 GOFIPS140=v1.0.0 \\
   CGO_CFLAGS="-I/usr/include -I/usr/include/aarch64-linux-gnu" \\
-  go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o gofips.so .
+  go build -buildvcs=false '-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1' -buildmode=c-shared -o gofips.so .
 
 Artifact: {art.splitlines()[0].split(',')[0]}, ARM aarch64, dynamically linked
 go version -m: build GOARCH=arm64, build GOFIPS140=v1.0.0-c2097c7c
@@ -360,7 +360,7 @@ Match: {'yes' if zsha == SP_DIGEST else 'NO'}. CI checks this on every run (gofi
 integrity").
 
 FIPS build (SP 5247 section 11.1, unmodified frozen source):
-  GOFIPS140=v1.0.0 go build -ldflags=-checklinkname=0 -buildmode=c-shared -o libtemperfips.so .
+  GOFIPS140=v1.0.0 go build '-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1' -buildmode=c-shared -o libtemperfips.so .
 
 go version -m on the provider:
 {(OUT / 'so-markers.txt').read_text().rstrip()}

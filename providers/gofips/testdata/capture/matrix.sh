@@ -18,7 +18,7 @@ res() {
 }
 echo "openssl $(pkg-config --modversion openssl), $(go version | awk '{print $3}')"
 cp -r /src /work && cd /work/providers/gofips && mkdir -p /tmp/m
-CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/m/gofips.so . || { echo "BUILD FAILED"; exit 1; }
+CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/m/gofips.so . || { echo "BUILD FAILED"; exit 1; }
 res "GOFIPS140 marker" "$(go version -m /tmp/m/gofips.so | awk '$2 ~ /^GOFIPS140=/ {print $2}')"
 for mode in on only; do
   out=$(CGO_ENABLED=1 GOFIPS140=v1.0.0 GODEBUG=fips140=$mode go test -buildvcs=false -ldflags=-checklinkname=0 -count=1 \
@@ -83,7 +83,7 @@ echo "$c" | grep '^FAIL' | sed 's/^/      /'
 if [ -n "${DUAL_OPENSSL_INCLUDE:-}" ]; then
   mkdir -p /tmp/m4
   (cd /work/providers/gofips && CGO_ENABLED=1 GOFIPS140=v1.0.0 CGO_CFLAGS="-I$DUAL_OPENSSL_INCLUDE" \
-    go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/m4/gofips.so .) \
+    go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/m4/gofips.so .) \
     && cc -o /tmp/dual_openssl "$T/dual_openssl.c" -ldl -lpthread \
     && sed "s|/usr/lib/ossl-modules/gofips.so|/tmp/m4/gofips.so|" /work/providers/gofips/openssl-gofips.cnf > /tmp/g4.cnf \
     && d=$(GODEBUG=fips140=on /tmp/dual_openssl /tmp/g4.cnf 2>&1) || true

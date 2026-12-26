@@ -42,6 +42,8 @@ package main
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
 // extern const OSSL_ALGORITHM *gofips_digest_table(int ossl3);
+// extern void gofips_gate_hold(void);
+// extern void gofips_gate_release(void);
 // extern int gofips_core_is_ossl3(const OSSL_CORE_HANDLE *handle, const OSSL_DISPATCH *in);
 import "C"
 
@@ -51,6 +53,8 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -174,20 +178,26 @@ func fipsModeOn() bool {
 	default:
 		return false
 	}
-	for _, kv := range strings.Split(os.Getenv("GODEBUG"), ",") {
-		kv = strings.TrimSpace(kv)
-		if strings.HasPrefix(kv, "fips140=") {
-			v := strings.TrimPrefix(kv, "fips140=")
-			switch v {
-			case "off", "0":
-				return false
-			case "on", "only", "debug", "1":
-				return true
-			}
-		}
+	switch godebugFIPS(os.Getenv("GODEBUG")) {
+	case "off", "0":
+		return false
 	}
 	// No explicit setting: GOFIPS140=v1.0.0 build default = on.
 	return true
+}
+
+// godebugFIPS is the last valid fips140 setting in a GODEBUG value, the one
+// the runtime uses, or "".
+func godebugFIPS(godebug string) string {
+	for _, kv := range slices.Backward(strings.Split(godebug, ",")) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(kv), "fips140="); ok {
+			switch v {
+			case "off", "0", "on", "only", "debug", "1":
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 //export OSSL_provider_init
@@ -200,6 +210,10 @@ func OSSL_provider_init(
 	dbg("OSSL_provider_init called")
 	if !fipsModeOn() {
 		dbg("init REFUSED: Go FIPS mode disabled (GODEBUG=fips140=off), exclusive-FIPS gate")
+		return 0
+	}
+	if preemptsBySignal() {
+		dbg("init REFUSED: asyncpreemptoff is not set")
 		return 0
 	}
 	if out != nil {
@@ -222,11 +236,34 @@ func OSSL_provider_init(
 	return 1
 }
 
+// godebugDefault holds the settings the library was linked with:
+//
+//	-ldflags=-X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1
+//
+//go:linkname godebugDefault runtime.godebugDefault
+var godebugDefault string
+
+// preemptsBySignal: without asyncpreemptoff=1 Go uses SIGURG for itself, and
+// its threads take the host's (host_signals.c). As in the runtime, GODEBUG
+// overrides the linked default and the last value counts.
+func preemptsBySignal() bool {
+	off := false
+	for _, kv := range strings.Split(godebugDefault+","+os.Getenv("GODEBUG"), ",") {
+		if v, ok := strings.CutPrefix(kv, "asyncpreemptoff="); ok {
+			if n, err := strconv.ParseInt(v, 10, 32); err == nil {
+				off = n != 0
+			}
+		}
+	}
+	return !off
+}
+
 var provCtx3, provCtx4 byte
 
 // coreIsOSSL3: the provider context was created by an OpenSSL 3 core.
 func coreIsOSSL3(provctx *C.void) bool {
-	return unsafe.Pointer(provctx) == unsafe.Pointer(&provCtx3)
+	return unsafe.Pointer(provctx) == unsafe.Pointer(&provCtx3) ||
+		slices.Contains(provCtxInherited, uint64(uintptr(unsafe.Pointer(provctx))))
 }
 
 // ---- provider-level functions (OSSL_FUNC_PROVIDER_* ≥1024) ----
@@ -660,6 +697,7 @@ func rand_lockOp(vctx C.uint64_t) C.int {
 		return 0
 	}
 	ctx.mu.Lock()
+	C.gofips_gate_hold()
 	return 1
 }
 
@@ -672,6 +710,7 @@ func gofips_rand_unlock(vctx C.uint64_t) {
 		return
 	}
 	ctx.mu.Unlock()
+	C.gofips_gate_release()
 }
 
 //export gofips_rand_get_ctx_params

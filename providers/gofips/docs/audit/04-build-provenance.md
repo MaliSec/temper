@@ -15,7 +15,7 @@ the archive's digest on each run (E-08).
 sha256sum "$(go env GOROOT)/lib/fips140/v1.0.0-c2097c7c.zip"
 # expect daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b
 
-(cd providers/gofips && GOFIPS140=v1.0.0 go build -ldflags=-checklinkname=0 -buildmode=c-shared -o gofips.so .)
+(cd providers/gofips && GOFIPS140=v1.0.0 go build "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o gofips.so .)
 
 # verify the approved-mode marker (SP 11.1)
 go version -m providers/gofips/gofips.so | grep GOFIPS140

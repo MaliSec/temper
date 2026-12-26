@@ -39,7 +39,7 @@ step() { echo; echo "=== $1 ==="; }
 
 step "Build provider"
 (cd "$PROV" && CGO_ENABLED=1 GOFIPS140=v1.0.0 \
-  go build -tags gofips_debug -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/temperfips.so" .) || FAILS=$((FAILS+1))
+  go build -tags gofips_debug -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$WORK/temperfips.so" .) || FAILS=$((FAILS+1))
 
 COMPAT_DIR="$(dirname "$COMPAT_LIB")"
 

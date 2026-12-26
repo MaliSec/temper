@@ -23,7 +23,7 @@ QEMU="qemu-aarch64 -L /"
 
 say "cross-build"
 cd $P && GOARCH=arm64 CC=$CC CGO_ENABLED=1 GOFIPS140=v1.0.0 CGO_CFLAGS="$OSSL_INC" \
-  go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/a64/gofips.so . || { echo "cross-build failed"; exit 1; }
+  go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/a64/gofips.so . || { echo "cross-build failed"; exit 1; }
 {
   file -b /tmp/a64/gofips.so
   go version -m /tmp/a64/gofips.so | grep -E 'build\s+(GOARCH|GOFIPS140)'

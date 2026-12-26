@@ -95,7 +95,8 @@ last_updated: 2026-12-24
   factor signs nothing (E-46).
 - The provider zeroes its own copy of an RSA private key when the key is
   freed. The module has no zeroization call for the copy it holds (SP Table
-  16: zeroized on reboot or unload).
+  16: zeroized on reboot or unload). In a forked child this covers the
+  child's copy of the key, not the one inherited in the parent's memory.
 - An RSA private key, or an EC key with explicit curve parameters, that
   gofips refuses at import can remain a libcrypto legacy key object.
   Every cryptographic operation on it fails, and a certificate chain
@@ -166,11 +167,27 @@ last_updated: 2026-12-24
   toolchain upgrade.
 - Signal handlers: Go requires every handler in the process to be installed
   with `SA_ONSTACK`. One without it can run on a small goroutine stack and
-  crash the process. ClickHouse 26.8's sampling profilers install such a
-  handler, and long queries that use gofips then crash the server. Set
-  `query_profiler_real_time_period_ns` and `query_profiler_cpu_time_period_ns`
-  to 0 in the user profile, and `global_profiler_real_time_period_ns` and
-  `global_profiler_cpu_time_period_ns` to 0 in the server config.
+  corrupt memory. Package `temper-gofips` ships `/usr/lib/gofips/onstack.so`,
+  which adds the flag to every handler, and loads it into every program
+  through `/etc/ld.so.preload`. A host that uses `gofips.so` without it, or
+  installs handlers by a direct system call, has to set the flag itself.
+- The library must be linked with `asyncpreemptoff=1` (page 04); otherwise
+  Go's threads take the host's `SIGURG`. The provider refuses to start
+  without it.
+- `fork()` without `exec`: Go does not work in the child, so the child's
+  first call into the provider loads a second copy of `gofips.so`, which runs
+  its own integrity check and self-tests. Keys, digests in progress and
+  signature contexts carry over. An AES context does not keep its key, so a
+  TLS connection opened before the fork works only in the parent: both
+  processes would otherwise encrypt under one key and counter. A MAC in
+  progress and a KDF context fail in the child. Freeing a key there wipes
+  the copy's key, not the parent's, whose memory the child keeps until it
+  exits. A fork waits for the provider calls other threads are making, such as
+  an RSA key generation. The child aborts if it cannot
+  load the copy: this needs `/proc` and the library file, unchanged.
+- A child forked while another thread is inside OpenSSL can hang on a lock
+  that thread held. This is OpenSSL's, and happens with its default provider
+  too.
 
 ## CI
 

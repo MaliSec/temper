@@ -558,22 +558,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/x86_64/temper-gofips-0.1.0-r8.apk",
-        "version": "0.1.0-r8",
+        "url": "packages/x86_64/temper-gofips-0.1.0-r9.apk",
+        "version": "0.1.0-r9",
         "architecture": "x86_64",
         "signature": {
           "range": "bytes=0-646",
-          "checksum": "sha1-ISKpXIcjO+Pdh+3Jbkm0PpVK35o="
+          "checksum": "sha1-6/pInSqQ7dI+nBqO2w/SSgxaA4U="
         },
         "control": {
-          "range": "bytes=647-2406",
-          "checksum": "sha1-Ath+ny9N81u82o113uOaiPtfYGM="
+          "range": "bytes=647-2539",
+          "checksum": "sha1-RdEa9ZBjwh+Qw+aAbs51xCZ1ars="
         },
         "data": {
-          "range": "bytes=2407-3368884",
-          "checksum": "sha256-+InWb2A80v9to/XhX+OXfRVY0C7yqkDXBtAsnbepk6w="
+          "range": "bytes=2540-3437632",
+          "checksum": "sha256-7vdcXr/Zsork6fZeiFYBMyiJ7btLUC4YCQm4x3RKufA="
         },
-        "checksum": "Q1Ath+ny9N81u82o113uOaiPtfYGM="
+        "checksum": "Q1RdEa9ZBjwh+Qw+aAbs51xCZ1ars="
       },
       {
         "name": "temper-node-fips",
@@ -1128,22 +1128,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/aarch64/temper-gofips-0.1.0-r8.apk",
-        "version": "0.1.0-r8",
+        "url": "packages/aarch64/temper-gofips-0.1.0-r9.apk",
+        "version": "0.1.0-r9",
         "architecture": "aarch64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-bZ2lpveju7utlGBDuxoSUTDUqR4="
+          "range": "bytes=0-644",
+          "checksum": "sha1-GYZocUozoGnObDdgz0mWYFAAa48="
         },
         "control": {
-          "range": "bytes=647-2415",
-          "checksum": "sha1-V+m5aYbqd8zmThxt4FveLIlpkfM="
+          "range": "bytes=645-2535",
+          "checksum": "sha1-CNpvSfvP3V/xXAeO53WfdGbpHjs="
         },
         "data": {
-          "range": "bytes=2416-3092457",
-          "checksum": "sha256-tOEyaYjjuBTAnrguA5DI2me8SjVb7PeSeMZgIzNgJpQ="
+          "range": "bytes=2536-3157263",
+          "checksum": "sha256-bnCKTypaMiABSIuVfQcgg2BSCeG9NtUf9zKlbPYJgtY="
         },
-        "checksum": "Q1V+m5aYbqd8zmThxt4FveLIlpkfM="
+        "checksum": "Q1CNpvSfvP3V/xXAeO53WfdGbpHjs="
       },
       {
         "name": "temper-node-fips",

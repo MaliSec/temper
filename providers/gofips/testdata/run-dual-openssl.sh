@@ -29,7 +29,7 @@ docker run --rm -v "$REPO:/src:ro" "${SO_MOUNT[@]}" \
       || { echo "OpenSSL 4 headers FAILED"; exit 1; }
     cp -r /src/providers/gofips /w
     (cd /w && CGO_ENABLED=1 GOFIPS140=v1.0.0 CGO_CFLAGS=-I/opt/ossl4/usr/include \
-      go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/m4/gofips.so .)
+      go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/m4/gofips.so .)
     echo "gofips.so: built against the OpenSSL 4.0.3 headers"
   fi
   cc -o /tmp/dual_openssl /src/providers/gofips/testdata/dual_openssl.c -ldl -lpthread

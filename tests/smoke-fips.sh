@@ -45,9 +45,15 @@ done
 docker image inspect "base-glibc-dev:local-$arch" >/dev/null 2>&1 \
   || { echo "not loaded: base-glibc-dev:local-$arch (builds the dual OpenSSL check)" >&2; exit 1; }
 bin=$(mktemp -d); trap 'rm -rf "$dir" "$bin"' EXIT
-cp providers/gofips/testdata/dual_openssl.c "$bin/"; chmod 0777 "$bin"; chmod 0644 "$bin/dual_openssl.c"
+cp providers/gofips/testdata/{dual_openssl,onstack_check}.c "$bin/"; chmod 0777 "$bin"; chmod 0644 "$bin"/*.c
 docker run --rm --platform "linux/$arch" -v "$bin:/b" --entrypoint /bin/sh "base-glibc-dev:local-$arch" \
-  -c 'cc -O2 -o /b/dual_openssl /b/dual_openssl.c -ldl -lpthread'
+  -c 'cc -O2 -o /b/dual_openssl /b/dual_openssl.c -ldl -lpthread && cc -O2 -o /b/onstack_check /b/onstack_check.c'
+for cfg in images/*-fips*/apko.yaml; do
+  name=$(basename "$(dirname "$cfg")")
+  out=$(docker run --rm --platform "linux/$arch" -v "$bin:/b:ro" --entrypoint /b/onstack_check "$name:local-$arch" 2>&1) \
+    || { printf '%s\n' "$out" >&2; echo "$name: signal handlers run without SA_ONSTACK" >&2; exit 1; }
+  echo "smoke ok: $name (signal handlers run on the alternate stack)"
+done
 for cfg in images/node-fips*/apko.yaml images/base-openssl-fips/apko.yaml; do
   name=$(basename "$(dirname "$cfg")")
   out=$(docker run --rm --platform "linux/$arch" -v "$bin:/b:ro" --entrypoint /b/dual_openssl \

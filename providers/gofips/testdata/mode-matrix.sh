@@ -13,8 +13,8 @@ mkdir -p "$OUT/fips" "$OUT/nofips"
 cd "$REPO_DIR/providers/gofips"
 
 echo "== build/mode matrix (provider init gate) =="
-GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -trimpath -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$OUT/fips/gofips.so" . || exit 1
-GOWORK=off CGO_ENABLED=1 go build -trimpath -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$OUT/nofips/gofips.so" . || exit 1
+GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -trimpath -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$OUT/fips/gofips.so" . || exit 1
+GOWORK=off CGO_ENABLED=1 go build -trimpath -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$OUT/nofips/gofips.so" . || exit 1
 
 TMPBIN="${TMPDIR:-/tmp}/modeprobe.$$"
 cc -o "$TMPBIN" "$REPO_DIR/providers/gofips/testdata/modeprobe.c" \
@@ -42,7 +42,7 @@ echo "== release-binary runtime silence scan =="
 GOFIPS_DEBUG=1 GODEBUG=fips140=on GOFIPS_SO="$OUT/fips/gofips.so" "$TMPBIN" "$OUT/fips" >/dev/null 2> "$OUT/rel.err"
 rel_n=$(grep -c "gofips:" "$OUT/rel.err" || true)
 echo "release build GOFIPS_DEBUG=1 trace lines: $rel_n (expect 0)"
-GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -tags gofips_debug -trimpath -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$OUT/dbg/gofips.so" . || exit 1
+GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -tags gofips_debug -trimpath -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$OUT/dbg/gofips.so" . || exit 1
 GOFIPS_DEBUG=1 GODEBUG=fips140=on GOFIPS_SO="$OUT/dbg/gofips.so" "$TMPBIN" "$OUT/dbg" >/dev/null 2> "$OUT/dbg.err"
 dbg_n=$(grep -c "gofips:" "$OUT/dbg.err" || true)
 echo "debug build GOFIPS_DEBUG=1 trace lines: $dbg_n (expect > 0)"
