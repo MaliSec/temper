@@ -672,22 +672,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/x86_64/temper-gofips-0.1.0-r8.apk",
-        "version": "0.1.0-r8",
+        "url": "packages/x86_64/temper-gofips-0.1.0-r9.apk",
+        "version": "0.1.0-r9",
         "architecture": "x86_64",
         "signature": {
-          "range": "bytes=0-646",
-          "checksum": "sha1-ISKpXIcjO+Pdh+3Jbkm0PpVK35o="
+          "range": "bytes=0-647",
+          "checksum": "sha1-XWdRoUadb43OMeP/Zu6SYl92Y34="
         },
         "control": {
-          "range": "bytes=647-2406",
-          "checksum": "sha1-Ath+ny9N81u82o113uOaiPtfYGM="
+          "range": "bytes=648-2527",
+          "checksum": "sha1-vuNttXW8wQfUWrnqfw8bfXKbjvM="
         },
         "data": {
-          "range": "bytes=2407-3368884",
-          "checksum": "sha256-+InWb2A80v9to/XhX+OXfRVY0C7yqkDXBtAsnbepk6w="
+          "range": "bytes=2528-3438824",
+          "checksum": "sha256-hj0JTzqqEfPptcSR8vz5vBRm3BH/jZPRr5trfdgyxig="
         },
-        "checksum": "Q1Ath+ny9N81u82o113uOaiPtfYGM="
+        "checksum": "Q1vuNttXW8wQfUWrnqfw8bfXKbjvM="
       },
       {
         "name": "temper-python-3.13-fips",
@@ -1356,22 +1356,22 @@
       },
       {
         "name": "temper-gofips",
-        "url": "packages/aarch64/temper-gofips-0.1.0-r8.apk",
-        "version": "0.1.0-r8",
+        "url": "packages/aarch64/temper-gofips-0.1.0-r9.apk",
+        "version": "0.1.0-r9",
         "architecture": "aarch64",
         "signature": {
           "range": "bytes=0-646",
-          "checksum": "sha1-bZ2lpveju7utlGBDuxoSUTDUqR4="
+          "checksum": "sha1-pgEDxG5Vf0IObHRXhFbZteXPmJ4="
         },
         "control": {
-          "range": "bytes=647-2415",
-          "checksum": "sha1-V+m5aYbqd8zmThxt4FveLIlpkfM="
+          "range": "bytes=647-2535",
+          "checksum": "sha1-ZsIgWeI+Zar6IECWM4g8jlORJKU="
         },
         "data": {
-          "range": "bytes=2416-3092457",
-          "checksum": "sha256-tOEyaYjjuBTAnrguA5DI2me8SjVb7PeSeMZgIzNgJpQ="
+          "range": "bytes=2536-3150517",
+          "checksum": "sha256-WsqZKgzSTEA+KRewym0Tq/8any/TX3E0q9rxMSOAnZA="
         },
-        "checksum": "Q1V+m5aYbqd8zmThxt4FveLIlpkfM="
+        "checksum": "Q1ZsIgWeI+Zar6IECWM4g8jlORJKU="
       },
       {
         "name": "temper-python-3.13-fips",
