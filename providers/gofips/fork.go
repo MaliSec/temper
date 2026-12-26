@@ -340,7 +340,7 @@ func (w *forkWriter) object(id uint64, v any) {
 	case *gcmCtx:
 		withLock(&c.mu, func() { head(forkGCM); w.int(c.algKeyLen) })
 	case *aesModeCtx:
-		withLock(&c.mu, func() { head(forkAESMode); w.bool(c.ctr); w.int(c.keyLen) })
+		withLock(&c.mu, func() { head(forkAESMode); w.bool(c.ctr); w.int(c.keyLen); w.bool(c.noPad) })
 	}
 }
 
@@ -593,7 +593,7 @@ func (r *forkReader) object(kind forkKind) any {
 	case forkGCM:
 		return &gcmCtx{ivLen: gcmNonceSize, algKeyLen: r.int()}
 	case forkAESMode:
-		return &aesModeCtx{ctr: r.bool(), keyLen: r.int()}
+		return &aesModeCtx{ctr: r.bool(), keyLen: r.int(), noPad: r.bool()}
 	}
 	panic(errForkState)
 }
@@ -606,7 +606,7 @@ func gofips_fork_restore(p *C.uchar, n C.size_t) (rc C.int) {
 			rc = 0
 		}
 	}()
-	if p == nil || !fipsModeOn() {
+	if p == nil || !fipsModeOn() || preemptsBySignal() {
 		return 0
 	}
 	r := &forkReader{b: unsafe.Slice((*byte)(unsafe.Pointer(p)), int(n))}

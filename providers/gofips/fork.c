@@ -11,6 +11,9 @@
  *     redirects here (--wrap). In a child it continues in the copy, at the
  *     same offset, so pointers OpenSSL already holds stay valid.
  *
+ * No other thread is inside Go from the save until the fork is done, so the
+ * saved objects are the ones the child's memory refers to.
+ *
  * A child that cannot load the copy aborts at its first call: it would hang
  * otherwise.
  */
@@ -18,6 +21,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/futex.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -26,6 +30,7 @@
 #include <sys/mman.h>
 #include <sys/sendfile.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #ifndef MFD_NOEXEC_SEAL
@@ -52,6 +57,58 @@ static unsigned char *state;
 static size_t state_len;
 static int image = -1; /* the library in a memfd, shared by all children */
 static struct stat image_id;
+
+/* The gate. Calls into Go are counted, spread over cache lines so that threads
+ * do not slow each other down. A fork closes the gate, waits for the calls
+ * that are running, and opens it afterwards. A nested call (Go, an OpenSSL
+ * callback, Go again) passes: its outer call is what the fork waits for. */
+#define GATE_SLOTS 64
+static struct {
+    unsigned calls;
+    char pad[124];
+} gate[GATE_SLOTS] __attribute__((aligned(128)));
+static unsigned gate_closed;
+static unsigned next_slot;
+static __thread unsigned my_slot; /* plus 1; 0 until the first call */
+static __thread unsigned my_calls;
+
+static void gate_wait(void) { syscall(SYS_futex, &gate_closed, FUTEX_WAIT_PRIVATE, 1, NULL, NULL, 0); }
+
+static void gate_enter(void) {
+    unsigned *calls;
+    if (my_calls++ > 0) return;
+    if (my_slot == 0) my_slot = __atomic_fetch_add(&next_slot, 1, __ATOMIC_RELAXED) % GATE_SLOTS + 1;
+    calls = &gate[my_slot - 1].calls;
+    for (;;) {
+        __atomic_fetch_add(calls, 1, __ATOMIC_SEQ_CST);
+        if (__builtin_expect(!__atomic_load_n(&gate_closed, __ATOMIC_SEQ_CST), 1)) return;
+        __atomic_fetch_sub(calls, 1, __ATOMIC_SEQ_CST);
+        gate_wait();
+    }
+}
+
+static void gate_leave(void) {
+    if (--my_calls == 0) __atomic_fetch_sub(&gate[my_slot - 1].calls, 1, __ATOMIC_RELEASE);
+}
+
+/* The caller may itself be in a call, if a callback forks. */
+static void gate_close(void) {
+    unsigned own = my_calls > 0, running;
+    __atomic_store_n(&gate_closed, 1, __ATOMIC_SEQ_CST);
+    for (;;) {
+        running = 0;
+        for (int i = 0; i < GATE_SLOTS; i++) running += __atomic_load_n(&gate[i].calls, __ATOMIC_SEQ_CST);
+        if (running <= own) break;
+        usleep(50);
+    }
+    my_calls++; /* the fork's own calls pass */
+}
+
+static void gate_open(void) {
+    my_calls--;
+    __atomic_store_n(&gate_closed, 0, __ATOMIC_SEQ_CST);
+    syscall(SYS_futex, &gate_closed, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+}
 
 static void drop_state(void) {
     if (state == NULL) return;
@@ -125,7 +182,9 @@ static void start_copy(void) {
 
 void __wrap_crosscall2(void (*fn)(void *), void *args, int n, size_t ctxt) {
     if (__builtin_expect(!forked, 1)) {
+        gate_enter();
         __real_crosscall2(fn, args, n, ctxt);
+        gate_leave();
         return;
     }
     if (__atomic_load_n(&next_call, __ATOMIC_ACQUIRE) == NULL) {
@@ -146,12 +205,16 @@ __attribute__((visibility("default"))) int gofips_fork_adopt(const unsigned char
 static void before_fork(void) {
     pthread_mutex_lock(&mu);
     if (forked) return; /* the copy has a handler of its own */
+    gate_close();
     state = gofips_fork_save(&state_len);
     open_image();
 }
 
 static void after_fork_parent(void) {
-    if (!forked) drop_state();
+    if (!forked) {
+        drop_state();
+        gate_open();
+    }
     pthread_mutex_unlock(&mu);
 }
 

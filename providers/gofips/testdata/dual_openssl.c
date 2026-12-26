@@ -215,7 +215,7 @@ static void maps_check(void) {
         char *p = strchr(line, '/');
         if (!p) continue;
         p[strcspn(p, "\n")] = 0;
-        if (strstr(p, "gofips") && strstr(p, ".so")) {
+        if (strstr(p, "/gofips.so")) {
             if (gofips[0] == 0) { snprintf(gofips, sizeof gofips, "%s", p); gofips_paths = 1; }
             else if (strcmp(p, gofips) != 0) gofips_paths++;
         }

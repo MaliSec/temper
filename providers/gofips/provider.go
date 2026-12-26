@@ -52,6 +52,7 @@ import (
 	"os"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -209,7 +210,7 @@ func OSSL_provider_init(
 		return 0
 	}
 	if preemptsBySignal() {
-		dbg("init REFUSED: linked without asyncpreemptoff=1")
+		dbg("init REFUSED: asyncpreemptoff is not set")
 		return 0
 	}
 	if out != nil {
@@ -239,10 +240,19 @@ func OSSL_provider_init(
 //go:linkname godebugDefault runtime.godebugDefault
 var godebugDefault string
 
-// preemptsBySignal: linked without asyncpreemptoff=1, Go uses SIGURG for
-// itself and its threads take the host's (host_signals.c).
+// preemptsBySignal: without asyncpreemptoff=1 Go uses SIGURG for itself, and
+// its threads take the host's (host_signals.c). As in the runtime, GODEBUG
+// overrides the linked default and the last value counts.
 func preemptsBySignal() bool {
-	return !slices.Contains(strings.Split(godebugDefault, ","), "asyncpreemptoff=1")
+	off := false
+	for _, kv := range strings.Split(godebugDefault+","+os.Getenv("GODEBUG"), ",") {
+		if v, ok := strings.CutPrefix(kv, "asyncpreemptoff="); ok {
+			if n, err := strconv.ParseInt(v, 10, 32); err == nil {
+				off = n != 0
+			}
+		}
+	}
+	return !off
 }
 
 var provCtx3, provCtx4 byte

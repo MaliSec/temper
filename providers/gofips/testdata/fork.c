@@ -65,7 +65,13 @@ static long load(int seconds) {
     }
     return n;
 }
-static void *worker(void *a) { load(3600); return a; }
+/* Two threads work, and two make and free private keys: a child must not get
+ * a key that was half wiped when the parent forked. */
+static void *worker(void *a) {
+    if (a == NULL) load(3600);
+    else while (!stop) EVP_PKEY_free(EVP_PKEY_dup(key[1]));
+    return NULL;
+}
 
 static void on_hang(int sig) {
     void *f[40];
@@ -202,7 +208,7 @@ int main(int argc, char **argv) {
     bad += wait_all(p, 1, 25, "child that forks");
 
 threads:
-    for (i = 0; i < 4; i++) pthread_create(&t[i], NULL, worker, NULL);
+    for (i = 0; i < 4; i++) pthread_create(&t[i], NULL, worker, i % 2 ? t : NULL);
     for (int round = 0; round < (argc > 3 ? atoi(argv[3]) : 6); round++) {
         for (i = 0; i < 8; i++) if ((p[i] = fork()) == 0) { checks(1); if (load(1) <= 0) failures++; _exit(failures != 0); }
         bad += wait_all(p, 8, 20, "forked while 4 threads work");

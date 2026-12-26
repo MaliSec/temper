@@ -50,8 +50,40 @@ static sighandler_t install(int sig, sighandler_t handler, int flags) {
     return sigaction(sig, &a, &old) < 0 ? SIG_ERR : old.sa_handler;
 }
 
-sighandler_t signal(int sig, sighandler_t handler) { return install(sig, handler, SA_RESTART); }
-sighandler_t bsd_signal(int sig, sighandler_t handler) { return install(sig, handler, SA_RESTART); }
-sighandler_t ssignal(int sig, sighandler_t handler) { return install(sig, handler, SA_RESTART); }
+/* siginterrupt decides whether signal() asks for SA_RESTART. */
+static char interrupts[NSIG];
+
+int siginterrupt(int sig, int interrupt) {
+    struct sigaction a;
+    if (sigaction(sig, NULL, &a) < 0) return -1;
+    interrupts[sig] = interrupt != 0;
+    if (interrupt) a.sa_flags &= ~SA_RESTART;
+    else a.sa_flags |= SA_RESTART;
+    return sigaction(sig, &a, NULL);
+}
+
+sighandler_t signal(int sig, sighandler_t handler) {
+    return install(sig, handler, sig > 0 && sig < NSIG && interrupts[sig] ? 0 : SA_RESTART);
+}
+sighandler_t bsd_signal(int sig, sighandler_t handler) { return signal(sig, handler); }
+sighandler_t ssignal(int sig, sighandler_t handler) { return signal(sig, handler); }
 sighandler_t sysv_signal(int sig, sighandler_t handler) { return install(sig, handler, SA_RESETHAND | SA_NODEFER); }
 sighandler_t __sysv_signal(int sig, sighandler_t handler) { return install(sig, handler, SA_RESETHAND | SA_NODEFER); }
+
+sighandler_t sigset(int sig, sighandler_t disp) {
+    struct sigaction a = {.sa_handler = disp}, old;
+    sigset_t set, was;
+    if (disp == SIG_ERR) {
+        errno = EINVAL;
+        return SIG_ERR;
+    }
+    sigemptyset(&a.sa_mask);
+    sigemptyset(&set);
+    if (sigaddset(&set, sig) < 0) return SIG_ERR;
+    if (disp == SIG_HOLD) {
+        if (sigprocmask(SIG_BLOCK, &set, &was) < 0 || sigaction(sig, NULL, &old) < 0) return SIG_ERR;
+    } else if (sigaction(sig, &a, &old) < 0 || sigprocmask(SIG_UNBLOCK, &set, &was) < 0) {
+        return SIG_ERR;
+    }
+    return sigismember(&was, sig) ? SIG_HOLD : old.sa_handler;
+}

@@ -179,7 +179,10 @@ last_updated: 2026-12-24
   signature contexts carry over. An AES context does not keep its key, so a
   TLS connection opened before the fork works only in the parent: both
   processes would otherwise encrypt under one key and counter. A MAC in
-  progress and a KDF context fail in the child. The child aborts if it cannot
+  progress and a KDF context fail in the child. Freeing a key there wipes
+  the copy's key, not the parent's, whose memory the child keeps until it
+  exits. A fork waits for the provider calls other threads are making, such as
+  an RSA key generation. The child aborts if it cannot
   load the copy: this needs `/proc` and the library file, unchanged.
 - A child forked while another thread is inside OpenSSL can hang on a lock
   that thread held. This is OpenSSL's, and happens with its default provider

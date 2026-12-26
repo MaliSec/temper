@@ -58,6 +58,7 @@ static long storm(int seconds, int block) {
         execl("/proc/self/exe", "signals", "send", pid, secs, (char *)NULL);
         _exit(1);
     }
+    if (sender < 0) { perror("vfork"); return 0; }
     if (block) sigprocmask(SIG_BLOCK, &chld, NULL);
     while (time(NULL) < end) {
         EVP_PKEY *k = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
