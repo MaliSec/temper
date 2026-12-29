@@ -8,7 +8,7 @@ package main
 // child would otherwise encrypt under the same key and counter. A MAC in
 // progress and a KDF context are not carried over; using one fails.
 
-// #cgo LDFLAGS: -Wl,--wrap=crosscall2
+// #cgo LDFLAGS: -Wl,--wrap=crosscall2 -Wl,--wrap=pthread_create
 // #include <stdint.h>
 // #include <stdlib.h>
 import "C"
@@ -635,6 +635,8 @@ func gofips_fork_restore(p *C.uchar, n C.size_t) (rc C.int) {
 		}
 		b.entries[id] = r.object(kind)
 	}
-	regLastID.Store(last)
+	// Clear of the handles the parent gave out after the save, if any.
+	randNextID += 1 << 32
+	regLastID.Store(last + 1<<32)
 	return 1
 }

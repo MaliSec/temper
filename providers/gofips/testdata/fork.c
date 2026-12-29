@@ -13,6 +13,8 @@
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
 #include <pthread.h>
+#include <errno.h>
+#include <sys/time.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,7 +160,7 @@ static int wait_all(pid_t *p, int n, int seconds, const char *what) {
 static EVP_RAND_CTX *shared_rand;
 static void *rand_worker(void *a) {
     unsigned char out[32];
-    while (!stop) if (EVP_RAND_generate(shared_rand, out, sizeof out, 0, 0, NULL, 0) != 1) { failures++; break; }
+    while (!stop) if (EVP_RAND_generate(shared_rand, out, sizeof out, 0, 0, NULL, 0) != 1) { __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED); break; }
     return a;
 }
 static int fork_in_export(const OSSL_PARAM p[], void *arg) {
@@ -173,7 +175,7 @@ static int fork_in_export(const OSSL_PARAM p[], void *arg) {
 static void *export_worker(void *a) {
     int bad = 0;
     while (!stop) if (EVP_PKEY_export(key[1], EVP_PKEY_KEYPAIR, fork_in_export, &bad) != 1) bad++;
-    failures += bad;
+    __atomic_fetch_add(&failures, bad, __ATOMIC_RELAXED);
     return a;
 }
 static void on_alarm(int sig) {
@@ -183,14 +185,12 @@ static void on_alarm(int sig) {
     _exit(3);
 }
 static int locks(int rounds) {
-    struct sigaction sa = {.sa_handler = on_alarm, .sa_flags = SA_ONSTACK};
     EVP_RAND *m = EVP_RAND_fetch(NULL, "CTR-DRBG", NULL);
     pthread_t t[5];
     pid_t p;
     int i, st, bad = 0;
     shared_rand = EVP_RAND_CTX_new(m, NULL);
     CHECK("setup shared RAND", shared_rand && EVP_RAND_instantiate(shared_rand, 0, 0, NULL, 0, NULL) == 1);
-    sigaction(SIGALRM, &sa, NULL);
     alarm(60);
     for (i = 0; i < 5; i++) pthread_create(&t[i], NULL, i < 4 ? rand_worker : export_worker, NULL);
     for (i = 0; i < rounds; i++) {
@@ -206,30 +206,219 @@ static int locks(int rounds) {
     return bad;
 }
 
+/* A child whose first call into the provider overlaps a fork by another of its
+ * threads. */
+static const char *dir;
+static pthread_barrier_t both;
+static void *first_call(void *a) {
+    unsigned char out[16];
+    pthread_barrier_wait(&both);
+    if (RAND_bytes(out, 16) != 1) __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED);
+    return a;
+}
+static int overlap(void) {
+    pid_t p[8], c;
+    pthread_t t;
+    int i, st;
+    for (i = 0; i < 8; i++) {
+        if ((p[i] = fork()) != 0) continue;
+        pthread_barrier_init(&both, NULL, 2);
+        pthread_create(&t, NULL, first_call, NULL);
+        pthread_barrier_wait(&both);
+        usleep((useconds_t)i * 2500);
+        if ((c = fork()) == 0) { CHECK("a key in the grandchild", sign_verify(key[0], 0)); if (load(1) <= 0) failures++; _exit(failures != 0); }
+        waitpid(c, &st, 0);
+        pthread_join(t, NULL);
+        CHECK("a key after the overlap", sign_verify(key[0], 0));
+        if (i == 0) { /* a child that loads the provider again, and forks */
+            OSSL_LIB_CTX *x = OSSL_LIB_CTX_new();
+            OSSL_PROVIDER_set_default_search_path(x, dir);
+            CHECK("the provider loaded again", OSSL_PROVIDER_load(x, "gofips") != NULL);
+            if ((c = fork()) == 0) _exit(!sign_verify(key[0], 0) || load(1) <= 0);
+            waitpid(c, &st, 0);
+        }
+        _exit(failures != 0 || st != 0);
+    }
+    return wait_all(p, 8, 15, "forked during a first call");
+}
+
+/* Children share the library's copy: none of them may change it. */
+static int copy_is_sealed(void) {
+    char path[64], to[64];
+    int fd, seen = 0, bad = 0;
+    for (fd = 0; fd < 256; fd++) {
+        ssize_t n;
+        snprintf(path, sizeof path, "/proc/self/fd/%d", fd);
+        n = readlink(path, to, sizeof to - 1);
+        if (n < 0) continue;
+        to[n] = 0;
+        if (strncmp(to, "/memfd:gofips", 13) != 0) continue;
+        seen++;
+        if (pwrite(fd, "x", 1, 1 << 20) >= 0 || ftruncate(fd, 0) == 0) bad++;
+    }
+    printf("%-34s %d found, %d can be changed\n", "copies of the library (1 expected)", seen, bad);
+    return bad || seen != 1;
+}
+
 /* Handlers registered before gofips is loaded run between its save and the
  * fork, and in the child before its own handler. */
-static int handlers_on;
+static enum { NONE, SWAP_KEY, LOCK, CHILD_FORKS, CHILD_THREAD } host;
 static EVP_PKEY *swapped;
+static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER;
+static void *sign_once(void *a) { CHECK("a thread of a child handler", sign_verify(key[0], 0)); return a; }
 static void host_prepare(void) {
-    if (!handlers_on) return;
+    if (host == LOCK) pthread_mutex_lock(&host_lock);
+    if (host != SWAP_KEY) return;
     EVP_PKEY_free(swapped);
     swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
 }
+static void host_parent(void) { if (host == LOCK) pthread_mutex_unlock(&host_lock); }
 static void host_child(void) {
-    if (handlers_on) CHECK("a child handler of the host", swapped && sign_verify(swapped, 0));
+    int was = host, st = 0;
+    pthread_t t;
+    pid_t p;
+    host_parent();
+    host = NONE;
+    if (was == SWAP_KEY) CHECK("a child handler of the host", swapped && sign_verify(swapped, 0));
+    if (was == CHILD_THREAD) { pthread_create(&t, NULL, sign_once, NULL); pthread_join(t, NULL); }
+    if (was == CHILD_FORKS) {
+        if ((p = fork()) == 0) _exit(!sign_verify(key[0], 0));
+        waitpid(p, &st, 0);
+        CHECK("a fork in a child handler", st == 0);
+    }
+}
+static void *lock_worker(void *a) {
+    while (!stop) {
+        pthread_mutex_lock(&host_lock);
+        if (!sign_verify(key[0], 0)) __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED);
+        pthread_mutex_unlock(&host_lock);
+    }
+    return a;
 }
 static int handlers(void) {
-    pid_t p;
-    handlers_on = 1;
+    static const char *name[] = {"", "host handler: new key", "host handler: lock", "host handler: child forks", "host handler: child thread"};
+    int bad = 0, i, h;
+    pthread_t t;
+    pid_t p[6];
     swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
-    if ((p = fork()) == 0) {
-        handlers_on = 0;
-        CHECK("a key made while forking", sign_verify(swapped, 0));
-        checks(1);
-        _exit(failures != 0);
+    for (h = SWAP_KEY; h <= CHILD_THREAD; h++) {
+        alarm(60);
+        if (h == LOCK) pthread_create(&t, NULL, lock_worker, NULL);
+        host = h;
+        for (i = 0; i < 6; i++)
+            if ((p[i] = fork()) == 0) {
+                if (h == SWAP_KEY) CHECK("a key made while forking", sign_verify(swapped, 0));
+                checks(1);
+                _exit(failures != 0);
+            }
+        host = NONE;
+        stop = 1;
+        if (h == LOCK) pthread_join(t, NULL);
+        stop = 0;
+        bad += wait_all(p, 6, 15, name[h]);
     }
-    handlers_on = 0;
-    return wait_all(&p, 1, 15, "forked with handlers of the host");
+    alarm(0);
+    return bad;
+}
+
+/* A signal handler that forks while this thread, or one of Go's, is inside the
+ * provider. The loop does not use malloc: glibc's fork() waits for its lock. */
+static volatile int handler_forks, handler_bad;
+static void fork_in_handler(int sig) {
+    int e = errno, st = -1;
+    pid_t p = fork();
+    (void)sig;
+    if (p == 0) _exit(0);
+    waitpid(p, &st, 0);
+    handler_forks++;
+    handler_bad += st != 0;
+    errno = e;
+}
+static int signal_forks(int seconds) {
+    struct sigaction sa = {.sa_handler = fork_in_handler, .sa_flags = SA_ONSTACK | SA_RESTART};
+    struct itimerval on = {{0, 5000}, {0, 5000}}, off = {{0, 0}, {0, 0}};
+    time_t end = time(NULL) + seconds;
+    EVP_MD_CTX *c = EVP_MD_CTX_new();
+    CHECK("setup digest", EVP_DigestInit_ex(c, EVP_sha256(), NULL) == 1);
+    alarm(60);
+    sigaction(SIGPROF, &sa, NULL);
+    setitimer(ITIMER_PROF, &on, NULL);
+    while (time(NULL) < end) if (EVP_DigestUpdate(c, msg, 4000) != 1) { handler_bad++; break; }
+    setitimer(ITIMER_PROF, &off, NULL);
+    alarm(0);
+    EVP_MD_CTX_free(c);
+    printf("%-34s %d forks, %d failed\n", "forked in a signal handler", handler_forks, handler_bad);
+    return handler_bad || !handler_forks;
+}
+
+/* A child whose only thread ends with pthread_exit. */
+static void *fork_and_exit(void *a) {
+    int st = -1;
+    pid_t p = fork();
+    if (p == 0) { alarm(5); pthread_exit(NULL); }
+    waitpid(p, &st, 0);
+    *(int *)a += st != 0;
+    return NULL;
+}
+static int thread_exits(int rounds) {
+    pthread_t t, w[2];
+    int i, bad = 0;
+    for (i = 0; i < 2; i++) pthread_create(&w[i], NULL, worker, i ? w : NULL);
+    for (i = 0; i < rounds && bad < 3; i++) { pthread_create(&t, NULL, fork_and_exit, &bad); pthread_join(t, NULL); }
+    stop = 1;
+    for (i = 0; i < 2; i++) pthread_join(w[i], NULL);
+    stop = 0;
+    printf("%-34s %d forks, %d failed\n", "a child that ends its thread", i ? rounds : 0, bad);
+    return bad;
+}
+
+/* The library file is replaced while a child runs: its children do not need it. */
+static int replaced(void) {
+    char from[4096], to[4096];
+    pid_t p, c;
+    int st = -1;
+    snprintf(from, sizeof from, "%s/gofips.so", dir);
+    snprintf(to, sizeof to, "%s/gofips.so.moved", dir);
+    if ((p = fork()) == 0) {
+        CHECK("a key before the file is gone", sign_verify(key[0], 0));
+        if (rename(from, to) != 0) { printf("%-34s skipped: read-only folder\n", "the library file is gone"); _exit(failures != 0); }
+        if ((c = fork()) == 0) _exit(!sign_verify(key[0], 0));
+        waitpid(c, &st, 0);
+        rename(to, from);
+        _exit(failures != 0 || st != 0);
+    }
+    return wait_all(&p, 1, 10, "the library file is gone");
+}
+
+static void *idle(void *a) { while (!stop) usleep(10000); return a; }
+
+/* Children that have not used the provider, and fork. */
+static int unused(void) {
+    char from[4096], to[4096];
+    pid_t p[2], c;
+    pthread_t t;
+    int st = -1, fd;
+    /* A handler of the host starts a thread in the grandchild. */
+    if ((p[0] = fork()) == 0) {
+        host = CHILD_THREAD;
+        if ((c = fork()) == 0) _exit(failures != 0);
+        waitpid(c, &st, 0);
+        _exit(st != 0);
+    }
+    /* A daemon with threads has closed every descriptor, the library file is
+     * gone, and the grandchild does not use the provider. */
+    if ((p[1] = fork()) == 0) {
+        snprintf(from, sizeof from, "%s/gofips.so", dir);
+        snprintf(to, sizeof to, "%s/gofips.so.gone", dir);
+        for (fd = 3; fd < 256; fd++) close(fd);
+        if (rename(from, to) != 0) _exit(0); /* read-only folder */
+        pthread_create(&t, NULL, idle, NULL);
+        if ((c = fork()) == 0) _exit(0);
+        waitpid(c, &st, 0);
+        rename(to, from);
+        _exit(st != 0);
+    }
+    return wait_all(p, 2, 10, "children that do not use it fork");
 }
 
 int main(int argc, char **argv) {
@@ -245,9 +434,12 @@ int main(int argc, char **argv) {
         struct sigaction sa = {.sa_handler = on_hang, .sa_flags = SA_ONSTACK};
         backtrace(f, 1); /* loads libgcc now, not in the handler */
         sigaction(SIGUSR1, &sa, NULL);
+        sa.sa_handler = on_alarm;
+        sigaction(SIGALRM, &sa, NULL);
     }
-    pthread_atfork(host_prepare, NULL, host_child);
-    OSSL_PROVIDER_set_default_search_path(NULL, argv[1]);
+    pthread_atfork(host_prepare, host_parent, host_child);
+    dir = argv[1];
+    OSSL_PROVIDER_set_default_search_path(NULL, dir);
     if (!OSSL_PROVIDER_load(NULL, "gofips")) return 2;
     setup();
     if (argc > 3) goto threads;
@@ -287,6 +479,13 @@ int main(int argc, char **argv) {
     }
     bad += wait_all(p, 1, 25, "child that forks");
     bad += handlers();
+    bad += overlap();
+    bad += signal_forks(5);
+    bad += thread_exits(300);
+    bad += replaced();
+    bad += unused();
+    if ((p[0] = fork()) == 0) _exit(copy_is_sealed());
+    bad += wait_all(p, 1, 5, "sealed copy");
     bad += locks(150);
 
 threads:

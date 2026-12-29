@@ -8,12 +8,16 @@
 #include "dispatch_abi_compat.h"
 #include "dispatch_ed25519_mlkem.h"
 
+/* fork.c */
+int gofips_callback_enter(void);
+void gofips_callback_leave(int was);
+
 /* Exports key material; the parts that are NULL are left out. Built by hand:
  * the provider links no libcrypto functions. */
 int gofips_call_key_cb(OSSL_CALLBACK *cb, void *cbarg, const unsigned char *seed, size_t seedlen,
                        const unsigned char *pub, size_t publen, const unsigned char *priv, size_t privlen) {
     OSSL_PARAM p[4];
-    int n = 0;
+    int n = 0, was;
     if (seed != NULL)
         p[n++] = (OSSL_PARAM){OSSL_PKEY_PARAM_ML_KEM_SEED, OSSL_PARAM_OCTET_STRING, (void *)seed, seedlen, 0};
     if (pub != NULL)
@@ -21,7 +25,10 @@ int gofips_call_key_cb(OSSL_CALLBACK *cb, void *cbarg, const unsigned char *seed
     if (priv != NULL)
         p[n++] = (OSSL_PARAM){OSSL_PKEY_PARAM_PRIV_KEY, OSSL_PARAM_OCTET_STRING, (void *)priv, privlen, 0};
     p[n] = (OSSL_PARAM){NULL, 0, NULL, 0, 0};
-    return cb(p, cbarg);
+    was = gofips_callback_enter();
+    n = cb(p, cbarg);
+    gofips_callback_leave(was);
+    return n;
 }
 
 /* ---- Ed25519 ---- */

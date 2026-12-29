@@ -171,6 +171,8 @@ last_updated: 2026-12-24
   which adds the flag to every handler, and loads it into every program
   through `/etc/ld.so.preload`. A host that uses `gofips.so` without it, or
   installs handlers by a direct system call, has to set the flag itself.
+  The handler glibc installs at the first `pthread_cancel` is not covered: do
+  not cancel threads that may be inside the provider.
 - The library must be linked with `asyncpreemptoff=1` (page 04); otherwise
   Go's threads take the host's `SIGURG`. The provider refuses to start
   without it.
@@ -183,8 +185,17 @@ last_updated: 2026-12-24
   progress and a KDF context fail in the child. Freeing a key there wipes
   the copy's key, not the parent's, whose memory the child keeps until it
   exits. A fork waits for the provider calls other threads are making, such as
-  an RSA key generation. The child aborts if it cannot
-  load the copy: this needs `/proc` and the library file, unchanged.
+  an RSA key generation. The child aborts at its first call, even one that
+  only frees a key, if it cannot load the copy: this needs `/proc` and, for
+  the first fork, the library file, unchanged.
+- A child made by a signal handler that interrupted the provider gets none of
+  the parent's objects. It can call `exec` or `_exit`, and aborts if it uses
+  the provider.
+- If a host's own `pthread_atfork` handler waits for a lock held by a thread
+  that calls the provider, the fork takes up to half a second longer, and the
+  child may lack objects made in that time.
+- A child can hang if its first call into the provider overlaps the `dlopen`,
+  in another thread, of a library whose constructor uses the provider.
 - A child forked while another thread is inside OpenSSL can hang on a lock
   that thread held. This is OpenSSL's, and happens with its default provider
   too.
