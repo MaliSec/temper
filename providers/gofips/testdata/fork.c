@@ -273,7 +273,7 @@ static int copy_is_sealed(void) {
 static enum { NONE, SWAP_KEY, LOCK, CHILD_FORKS, CHILD_THREAD } host;
 static EVP_PKEY *swapped;
 static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int held, go_on;
+static _Atomic int held, go_on;
 static void *sign_once(void *a) { CHECK("a thread of a child handler", sign_verify(key[0], 0)); return a; }
 static void host_prepare(void) {
     if (host == LOCK) {
@@ -320,6 +320,7 @@ static void *lock_worker(void *a) {
         held = 1;
         while (!go_on && !stop) usleep(100);
         if (EVP_DigestUpdate(counted, msg, 5000) == 1) count += 5000;
+        else __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED);
         if (!sign_verify(key[0], 0)) __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED);
         held = 0;
         pthread_mutex_unlock(&host_lock);
