@@ -70,8 +70,14 @@ static long load(int seconds) {
 /* Two threads work, and two make and free private keys: a child must not get
  * a key that was half wiped when the parent forked. */
 static void *worker(void *a) {
-    if (a == NULL) load(3600);
-    else while (!stop) EVP_PKEY_free(EVP_PKEY_dup(key[1]));
+    int bad = 0;
+    if (a == NULL) bad = load(3600) < 0;
+    else while (!stop && !bad) {
+        EVP_PKEY *k = EVP_PKEY_dup(key[1]);
+        bad = k == NULL;
+        EVP_PKEY_free(k);
+    }
+    __atomic_fetch_add(&failures, bad, __ATOMIC_RELAXED);
     return NULL;
 }
 
@@ -144,6 +150,8 @@ static void setup(void) {
 static int wait_all(pid_t *p, int n, int seconds, const char *what) {
     time_t end = time(NULL) + seconds;
     int i, bad = 0, hung = 0, st, left = n;
+    for (i = 0; i < n; i++)
+        if (p[i] < 0) { p[i] = 0; left--; bad++; } /* fork() failed */
     while (left && time(NULL) < end) {
         for (i = 0; i < n; i++)
             if (p[i] && waitpid(p[i], &st, WNOHANG) == p[i]) { p[i] = 0; left--; bad += st != 0; }
@@ -265,14 +273,23 @@ static int copy_is_sealed(void) {
 static enum { NONE, SWAP_KEY, LOCK, CHILD_FORKS, CHILD_THREAD } host;
 static EVP_PKEY *swapped;
 static pthread_mutex_t host_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int held, go_on;
 static void *sign_once(void *a) { CHECK("a thread of a child handler", sign_verify(key[0], 0)); return a; }
 static void host_prepare(void) {
-    if (host == LOCK) pthread_mutex_lock(&host_lock);
+    if (host == LOCK) {
+        while (!held) usleep(100);
+        go_on = 1; /* gofips has saved by now */
+        pthread_mutex_lock(&host_lock);
+    }
     if (host != SWAP_KEY) return;
     EVP_PKEY_free(swapped);
     swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
 }
-static void host_parent(void) { if (host == LOCK) pthread_mutex_unlock(&host_lock); }
+static void host_parent(void) {
+    if (host != LOCK) return;
+    go_on = 0;
+    pthread_mutex_unlock(&host_lock);
+}
 static void host_child(void) {
     int was = host, st = 0;
     pthread_t t;
@@ -280,18 +297,33 @@ static void host_child(void) {
     host_parent();
     host = NONE;
     if (was == SWAP_KEY) CHECK("a child handler of the host", swapped && sign_verify(swapped, 0));
-    if (was == CHILD_THREAD) { pthread_create(&t, NULL, sign_once, NULL); pthread_join(t, NULL); }
+    if (was == CHILD_THREAD || was == LOCK) { pthread_create(&t, NULL, sign_once, NULL); pthread_join(t, NULL); }
     if (was == CHILD_FORKS) {
         if ((p = fork()) == 0) _exit(!sign_verify(key[0], 0));
         waitpid(p, &st, 0);
         CHECK("a fork in a child handler", st == 0);
     }
 }
+/* This thread holds the lock from before the save, and then waits at the gate
+ * until that times out. A child must not finish the digest from the older
+ * state. */
+static EVP_MD_CTX *counted;
+static size_t count;
+static int counted_ok(void) {
+    unsigned char got[32], want[32];
+    if (EVP_DigestFinal_ex(counted, got, NULL) != 1) return 1;
+    return EVP_Digest(msg, count, want, NULL, EVP_sha256(), NULL) == 1 && !memcmp(got, want, 32);
+}
 static void *lock_worker(void *a) {
     while (!stop) {
         pthread_mutex_lock(&host_lock);
+        held = 1;
+        while (!go_on && !stop) usleep(100);
+        if (EVP_DigestUpdate(counted, msg, 5000) == 1) count += 5000;
         if (!sign_verify(key[0], 0)) __atomic_fetch_add(&failures, 1, __ATOMIC_RELAXED);
+        held = 0;
         pthread_mutex_unlock(&host_lock);
+        while (go_on && !stop) usleep(100);
     }
     return a;
 }
@@ -301,6 +333,8 @@ static int handlers(void) {
     pthread_t t;
     pid_t p[6];
     swapped = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
+    counted = EVP_MD_CTX_new();
+    CHECK("setup counted digest", EVP_DigestInit_ex(counted, EVP_sha256(), NULL) == 1);
     for (h = SWAP_KEY; h <= CHILD_THREAD; h++) {
         alarm(60);
         if (h == LOCK) pthread_create(&t, NULL, lock_worker, NULL);
@@ -308,7 +342,13 @@ static int handlers(void) {
         for (i = 0; i < 6; i++)
             if ((p[i] = fork()) == 0) {
                 if (h == SWAP_KEY) CHECK("a key made while forking", sign_verify(swapped, 0));
-                checks(1);
+                if (h == LOCK) {
+                    CHECK("a digest that went on", counted_ok());
+                    CHECK("a key", sign_verify(key[1], 0));
+                    CHECK("load", load(1) > 0);
+                } else {
+                    checks(1);
+                }
                 _exit(failures != 0);
             }
         host = NONE;

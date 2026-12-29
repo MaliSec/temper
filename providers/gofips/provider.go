@@ -42,7 +42,7 @@ package main
 // extern int gofips_call_param_cb(OSSL_CALLBACK* cb, void* cbarg, const OSSL_PARAM params[]);
 // extern int gofips_build_ec_export_params(OSSL_PARAM out[], const char* group, const unsigned char* pub, size_t publen, const unsigned char* priv, size_t privlen);
 // extern const OSSL_ALGORITHM *gofips_digest_table(int ossl3);
-// extern void gofips_fork_init(void);
+// extern int gofips_fork_init(void);
 // extern void gofips_gate_hold(void);
 // extern void gofips_gate_release(void);
 // extern int gofips_core_is_ossl3(const OSSL_CORE_HANDLE *handle, const OSSL_DISPATCH *in);
@@ -217,7 +217,10 @@ func OSSL_provider_init(
 		dbg("init REFUSED: asyncpreemptoff is not set")
 		return 0
 	}
-	C.gofips_fork_init()
+	if C.gofips_fork_init() != 0 {
+		dbg("init REFUSED: pthread_atfork failed")
+		return 0
+	}
 	if out != nil {
 		*out = (*C.OSSL_DISPATCH)(unsafe.Pointer(&C.gofips_dispatch_table[0]))
 		dbg("out table assigned")

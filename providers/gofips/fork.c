@@ -40,14 +40,14 @@
 #endif
 
 typedef void go_call(void (*fn)(void *), void *args, int n, size_t ctxt);
-typedef int adopt_fn(const unsigned char *state, size_t len, const char *path, int image, int depth);
+typedef int adopt_fn(const unsigned char *state, size_t len, const char *path, int image, int depth, int stale);
 
 extern go_call __real_crosscall2;
 go_call __wrap_crosscall2;
 
 /* fork.go */
 extern unsigned char *gofips_fork_save(size_t *len);
-extern int gofips_fork_restore(unsigned char *state, size_t len);
+extern int gofips_fork_restore(unsigned char *state, size_t len, int stale);
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static char lib_path[PATH_MAX]; /* the file this library was first loaded from */
@@ -57,6 +57,7 @@ static go_call *next_call;      /* the entry point of the copy that replaces it 
 static intptr_t next_offset;    /* from this copy to that one */
 static unsigned char *state;
 static size_t state_len;
+static int stale; /* the parent went on working after the save */
 static int image = -1; /* the library in a memfd, shared by all children */
 static struct stat image_id;
 static int source = -1; /* the one this copy was loaded from */
@@ -82,9 +83,9 @@ static __thread unsigned my_calls;
 
 /* gate_closed. Once the save is done the gate stays closed for the sake of a
  * complete copy only. A handler of the host may then wait for a lock whose
- * owner waits here, so a caller opens the gate after 200 ms: the child
- * may lack the newest objects, and using one of those fails there. */
-enum { OPEN, SAVING, READY, CHANGING };
+ * owner waits here, so a caller reopens the gate after 200 ms. The save is
+ * then out of date: the child gets the keys in it, but no operations. */
+enum { OPEN, SAVING, READY, REOPENED, CHANGING };
 static pid_t gate_pid; /* the process that closed it */
 
 static void gate_wake(void) { syscall(SYS_futex, &gate_closed, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0); }
@@ -106,6 +107,7 @@ static void become_child(void) {
             continue;
         }
         pthread_mutex_init(&mu, NULL);
+        stale = v == REOPENED;
         __atomic_store_n(&forked, 1, __ATOMIC_RELEASE);
         gate_set(OPEN);
     }
@@ -119,8 +121,9 @@ static void gate_wait(void) {
         become_child();
         return;
     }
+    if (v == REOPENED) return;
     if (syscall(SYS_futex, &gate_closed, FUTEX_WAIT_PRIVATE, v, &limit, NULL, 0) < 0 && errno == ETIMEDOUT && v == READY &&
-        __atomic_compare_exchange_n(&gate_closed, &v, OPEN, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+        __atomic_compare_exchange_n(&gate_closed, &v, REOPENED, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
         gate_wake();
 }
 
@@ -130,8 +133,10 @@ static void gate_enter(void) {
     if (my_slot == 0) my_slot = (unsigned char)(__atomic_fetch_add(&next_slot, 1, __ATOMIC_RELAXED) % GATE_SLOTS + 1);
     calls = &gate[my_slot - 1].calls;
     for (;;) {
+        unsigned v;
         __atomic_fetch_add(calls, 1, __ATOMIC_SEQ_CST);
-        if (__builtin_expect(!__atomic_load_n(&gate_closed, __ATOMIC_SEQ_CST), 1)) return;
+        v = __atomic_load_n(&gate_closed, __ATOMIC_SEQ_CST);
+        if (__builtin_expect(v == OPEN, 1) || (v == REOPENED && gate_pid == getpid())) return;
         __atomic_fetch_sub(calls, 1, __ATOMIC_SEQ_CST);
         gate_wait();
     }
@@ -220,7 +225,7 @@ static const char *try_copy(void) {
         return "the copy did not load";
     /* The first page holds the ELF header and the build ID. */
     if (memcmp(copy.dli_fbase, self.dli_fbase, 4096) != 0) return "the library file has changed";
-    if (!adopt(state, state_len, lib_path, image, depth + 1)) return "the copy refused to start";
+    if (!adopt(state, state_len, lib_path, image, depth + 1, stale)) return "the copy refused to start";
     drop_state();
     next_offset = (intptr_t)copy.dli_fbase - (intptr_t)self.dli_fbase;
     __atomic_store_n(&next_call, (go_call *)((intptr_t)__wrap_crosscall2 + next_offset), __ATOMIC_RELEASE);
@@ -334,11 +339,11 @@ void __wrap_crosscall2(void (*fn)(void *), void *args, int n, size_t ctxt) {
 }
 
 /* Runs in the copy. */
-__attribute__((visibility("default"))) int gofips_fork_adopt(const unsigned char *s, size_t len, const char *path, int from, int d) {
+__attribute__((visibility("default"))) int gofips_fork_adopt(const unsigned char *s, size_t len, const char *path, int from, int d, int old) {
     snprintf(lib_path, sizeof lib_path, "%s", path);
     if (fstat(from, &source_id) == 0) source = from;
     depth = d;
-    return gofips_fork_restore((unsigned char *)s, len);
+    return gofips_fork_restore((unsigned char *)s, len, old);
 }
 
 static int one_thread(void) {
@@ -435,12 +440,14 @@ static void after_fork_child(void) {
     }
 }
 
-static void register_handlers(void) { pthread_atfork(before_fork, after_fork_parent, after_fork_child); }
+static int register_error;
+static void register_handlers(void) { register_error = pthread_atfork(before_fork, after_fork_parent, after_fork_child); }
 
-/* Called by OSSL_provider_init. */
-void gofips_fork_init(void) {
+/* Called by OSSL_provider_init. Returns 0, or an error number. */
+int gofips_fork_init(void) {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
     if (depth == 0) pthread_once(&once, register_handlers);
+    return register_error;
 }
 
 __attribute__((constructor)) static void find_library(void) {

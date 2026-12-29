@@ -6,7 +6,8 @@ package main
 // Carried over: keys, digests in progress, and signature, key-exchange, KEM
 // and MAC contexts. A cipher context comes back without its key: parent and
 // child would otherwise encrypt under the same key and counter. A MAC in
-// progress and a KDF context are not carried over; using one fails.
+// progress and a KDF context are not carried over; using one fails. If the
+// parent went on working after the save, only the keys are carried over.
 
 // #cgo LDFLAGS: -Wl,--wrap=crosscall2 -Wl,--wrap=pthread_create
 // #include <stdint.h>
@@ -186,13 +187,13 @@ func (w *forkWriter) key(k any) {
 		w.bytes(pub)
 	case *rsaKey:
 		w.num(forkRSAKey)
+		w.bool(k.pss)
 		w.bool(k.n != nil)
 		if k.n == nil {
 			return
 		}
 		w.bytes(k.n.Bytes())
 		w.int(k.e)
-		w.bool(k.pss)
 		w.bool(k.priv != nil)
 		if k.priv != nil {
 			w.secretBN(k.priv.D)
@@ -476,11 +477,11 @@ func (r *forkReader) newKey() any {
 	case forkEdKey:
 		return &edKey{priv: ed25519.PrivateKey(r.bytes()), pub: ed25519.PublicKey(r.bytes())}
 	case forkRSAKey:
-		k := &rsaKey{}
+		k := &rsaKey{pss: r.bool()}
 		if !r.bool() {
 			return k
 		}
-		k.n, k.e, k.pss = r.bn(), r.int(), r.bool()
+		k.n, k.e = r.bn(), r.int()
 		if r.bool() {
 			v := []*big.Int{r.bn(), r.bn(), r.bn(), nil, nil, nil}
 			k.priv = rsaPrivate(k, v)
@@ -599,7 +600,7 @@ func (r *forkReader) object(kind forkKind) any {
 }
 
 //export gofips_fork_restore
-func gofips_fork_restore(p *C.uchar, n C.size_t) (rc C.int) {
+func gofips_fork_restore(p *C.uchar, n C.size_t, stale C.int) (rc C.int) {
 	defer func() {
 		if e := recover(); e != nil {
 			dbg("fork restore: %v", e)
@@ -629,11 +630,17 @@ func gofips_fork_restore(p *C.uchar, n C.size_t) (rc C.int) {
 			break
 		}
 		id := r.num()
+		v := r.object(kind)
+		// A digest, for one, may have had more input since: its result
+		// would be wrong. Without its entry, using it fails.
+		if stale != 0 && kind != forkKey && kind != forkHMACKey && kind != forkGCM {
+			continue
+		}
 		b := &regShared[id%regShards]
 		if b.entries == nil {
 			b.entries = map[uint64]interface{}{}
 		}
-		b.entries[id] = r.object(kind)
+		b.entries[id] = v
 	}
 	// Clear of the handles the parent gave out after the save, if any.
 	randNextID += 1 << 32

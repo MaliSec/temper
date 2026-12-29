@@ -192,8 +192,9 @@ last_updated: 2026-12-24
   the parent's objects. It can call `exec` or `_exit`, and aborts if it uses
   the provider.
 - If a host's own `pthread_atfork` handler waits for a lock held by a thread
-  that calls the provider, the fork takes up to half a second longer, and the
-  child may lack objects made in that time.
+  that calls the provider, the fork takes up to half a second longer. The
+  child then gets the parent's keys, except any made in that time, and none
+  of its other operations: using one fails.
 - A child can hang if its first call into the provider overlaps the `dlopen`,
   in another thread, of a library whose constructor uses the provider.
 - A child forked while another thread is inside OpenSSL can hang on a lock
