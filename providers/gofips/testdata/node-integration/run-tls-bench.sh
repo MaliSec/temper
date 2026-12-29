@@ -25,7 +25,7 @@ if [ -n "${GOFIPS_SO:-}" ]; then
 else
   echo "=== Build provider (native $(uname -m)) ==="
   (cd "$PROV" && CGO_ENABLED=1 GOFIPS140=v1.0.0 \
-    go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/temperfips.so" .)
+    go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$WORK/temperfips.so" .)
 fi
 readelf -d "$WORK/temperfips.so" | grep NEEDED || true
 

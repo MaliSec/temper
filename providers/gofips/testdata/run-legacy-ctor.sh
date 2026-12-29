@@ -32,7 +32,7 @@ step "Build provider (committed tree) + suite"
 (
   cd "$PROV"
   GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false \
-    -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/gofips.so" . || exit 1
+    "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$WORK/gofips.so" . || exit 1
 ) || { echo "FAIL: provider build"; exit 1; }
 cc -o "$WORK/lcb" "$HERE/legacy_ctor_boundary.c" $CCFLAGS $LIBS || {
   echo "FAIL: suite compile"; exit 1; }

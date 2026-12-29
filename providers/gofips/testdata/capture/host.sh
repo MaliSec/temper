@@ -22,7 +22,7 @@ failed() { echo "$*" >> "$FAILED"; }
 
 say "release build"
 mkdir -p /tmp/modematrix
-cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/modematrix/gofips.so . || exit 1
+cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/modematrix/gofips.so . || exit 1
 sha256sum /tmp/modematrix/gofips.so | cut -d' ' -f1 > $O/artifact.sha256
 date -u +%Y-%m-%dT%H:%M:%SZ > $O/date.txt
 
@@ -123,7 +123,7 @@ say "mode matrix (E-33)"
 bash $T/mode-matrix.sh > $O/mode-matrix-run.body 2>&1 || failed mode-matrix
 
 say "default build refusal (E-02)"
-cd $P && CGO_ENABLED=1 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/temperfips-default.so . || exit 1
+cd $P && CGO_ENABLED=1 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/temperfips-default.so . || exit 1
 GOFIPS_SO=/tmp/temperfips-default.so /tmp/provider_acceptance > $O/acceptance-default-build.body 2>&1
 
 say "guardcheck classification"

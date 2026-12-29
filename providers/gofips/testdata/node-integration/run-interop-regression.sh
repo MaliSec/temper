@@ -31,7 +31,7 @@ docker network create "$NET" >/dev/null 2>&1 || true
 
 step "Build provider"
 (cd "$PROV" && CGO_ENABLED=1 GOFIPS140=v1.0.0 \
-  go build -tags gofips_debug -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o "$WORK/temperfips.so" .)
+  go build -tags gofips_debug -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$WORK/temperfips.so" .)
 
 step "Stage conf + certs (P-256 ECDSA, test material only)"
 sed "s|GOFIPS_MODULE_PATH|/tmp/gofips/temperfips.so|" "$HERE/openssl-gofips.cnf" > "$WORK/openssl.cnf"

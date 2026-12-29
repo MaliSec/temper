@@ -90,7 +90,7 @@ jobs:
           zip="$(go env GOROOT)/lib/fips140/v1.0.0-c2097c7c.zip"
           echo "daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b  $zip" | sha256sum -c -
           cd providers/gofips
-          CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/fips-marker.so .
+          CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/fips-marker.so .
           go version -m /tmp/fips-marker.so | awk '$1 == "build" && $2 == "GOFIPS140=v1.0.0-c2097c7c" {found=1} END {exit !found}'
           echo "approved-mode marker: GOFIPS140=v1.0.0-c2097c7c"
 
@@ -108,7 +108,7 @@ jobs:
             $(pkg-config --cflags openssl) $(pkg-config --libs openssl)
           cd providers/gofips
           if [ -n "${SHIPPED_SO:-}" ]; then cp "$SHIPPED_SO" /tmp/temperfips.so
-          else CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/temperfips.so .; fi
+          else CGO_ENABLED=1 GOFIPS140=v1.0.0 go build "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/temperfips.so .; fi
           GOFIPS_SO=/tmp/temperfips.so GODEBUG=fips140=on /tmp/pacc | tee /tmp/gofips-c-acceptance.log
 
       - name: Node integration + fail-closed runner (in-image)
@@ -146,7 +146,7 @@ jobs:
           mkdir -p /tmp/modematrix
           if [ -n "${SHIPPED_SO:-}" ]; then cp "$SHIPPED_SO" /tmp/modematrix/gofips.so
           else CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false \
-            -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/modematrix/gofips.so .; fi
+            "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/modematrix/gofips.so .; fi
           cd /tmp/modematrix
           T=0
           for t in 1 2 3 4 5 6 7 8 9 10 11 12 13; do
@@ -159,6 +159,22 @@ jobs:
           cc -o /tmp/regtest "$REPO_DIR/providers/gofips/testdata/regtest.c" \
             $(pkg-config --cflags openssl) $(pkg-config --libs openssl) -lpthread
           GOFIPS_SO=/tmp/modematrix/gofips.so GODEBUG=fips140=on /tmp/regtest
+
+      - name: Forked children, and hosts that use signals
+        run: |
+          set -o pipefail
+          cd providers/gofips
+          cc -O2 -Wall -Wextra -Werror -shared -fPIC -o /tmp/onstack.so onstack/onstack.c
+          for t in onstack_check fork signals; do
+            cc -o /tmp/$t testdata/$t.c $(pkg-config --cflags openssl) $(pkg-config --libs openssl) -lpthread
+          done
+          export LD_PRELOAD=/tmp/onstack.so GODEBUG=fips140=on
+          {
+            /tmp/onstack_check
+            /tmp/fork /tmp/modematrix 5
+            GOGC=5 /tmp/signals /tmp/modematrix 15
+          } 2>&1 | tee /tmp/gofips-fork-signals.log
+          [ "$(grep -cE '^(ONSTACK: ALL PASS|FORK TEST PASSED|SIGNALS: ALL PASS)$' /tmp/gofips-fork-signals.log)" = 3 ]
 
       - name: SHA-3, PBKDF2 and streaming ECDSA (fips140=on and only)
         run: |
@@ -286,7 +302,7 @@ jobs:
           cd "$WS"
           cd providers/gofips
           CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -tags gofips_debug \
-            -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/modematrix-debug/gofips.so .
+            -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/modematrix-debug/gofips.so .
           cd "$WS"
           bash providers/gofips/testdata/guardunit-attrib.sh /tmp/modematrix-debug 2>&1 | tee /tmp/gofips-guardunit-attrib.log
 

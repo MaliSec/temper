@@ -530,9 +530,17 @@ const OSSL_ALGORITHM gofips_rand_algorithms[] = {
 /* ---- TLS-surface helpers (tls.go) ---- */
 
 /* Bridge for the keymgmt_export OSSL_CALLBACK: calls cb(params, cbarg). */
+/* fork.c */
+int gofips_callback_enter(void);
+void gofips_callback_leave(int was);
+
 int gofips_call_param_cb(OSSL_CALLBACK *cb, void *cbarg, const OSSL_PARAM params[]) {
+    int was, ok;
     if (cb == NULL) return 0;
-    return cb(params, cbarg);
+    was = gofips_callback_enter();
+    ok = cb(params, cbarg);
+    gofips_callback_leave(was);
+    return ok;
 }
 
 /* TLS-GROUP capability: one entry per group name. tlsname is the TLS-side
@@ -1108,7 +1116,9 @@ const OSSL_PARAM gofips_hmac_key_types[] = {
 /* Built by hand: the provider links no libcrypto functions. */
 int gofips_call_octet_cb(OSSL_CALLBACK *cb, void *cbarg, const char *key, const unsigned char *data, size_t len) {
     OSSL_PARAM p[2] = {{key, OSSL_PARAM_OCTET_STRING, (void *)data, len, OSSL_PARAM_UNMODIFIED}, {NULL, 0, NULL, 0, 0}};
-    return cb(p, cbarg);
+    int was = gofips_callback_enter(), ok = cb(p, cbarg);
+    gofips_callback_leave(was);
+    return ok;
 }
 
 const OSSL_DISPATCH gofips_hmac_keymgmt_dispatch[] = {

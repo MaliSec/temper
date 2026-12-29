@@ -10,7 +10,7 @@ trap 'chown -R "${HOST_UID:-0}:${HOST_GID:-0}" /out 2>/dev/null || true' EXIT
 FAILED=/tmp/capture.failed; : > "$FAILED"
 failed() { echo "$*" >> "$FAILED"; }
 rm -rf /work && cp -r /src /work && P=/work/providers/gofips && T=$P/testdata && O=/out && mkdir -p /tmp/p
-cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false -ldflags=-checklinkname=0 -buildmode=c-shared -o /tmp/p/gofips.so . || exit 1
+cd $P && GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build -buildvcs=false "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o /tmp/p/gofips.so . || exit 1
 sha256sum /tmp/p/gofips.so | cut -d' ' -f1 > $O/artifact.sha256
 sha256sum /fips/fips.so | cut -d' ' -f1 > $O/fips.sha256
 INC="$(pkg-config --cflags openssl)"

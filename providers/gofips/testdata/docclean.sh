@@ -32,10 +32,10 @@ cd "$SCRATCH/tree"
 
 # 1. FIPS build as on audit page 04, from the module root
 cd providers/gofips
-GOFIPS140=v1.0.0 go build -ldflags=-checklinkname=0 -buildmode=c-shared -o "$SCRATCH/libtemperfips.so" .
+GOFIPS140=v1.0.0 go build "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$SCRATCH/libtemperfips.so" .
 rc=$?
 BUILD_DIR="$PWD"
-CHECK $rc "1. README FIPS build command (GOFIPS140=v1.0.0 go build -ldflags=-checklinkname=0 -buildmode=c-shared)"
+CHECK $rc "1. FIPS build command (GOFIPS140=v1.0.0 go build -buildmode=c-shared)"
 
 # 2. approved-mode marker
 go version -m "$SCRATCH/libtemperfips.so" | grep -q 'GOFIPS140=v1.0.0-c2097c7c' 
@@ -48,7 +48,7 @@ echo "  doc tag spelling: '$DOCTAG'; build constraint: '$CONSTRAINT'"
 [ -n "$DOCTAG" ] && [ "$DOCTAG" = "$CONSTRAINT" ]
 CHECK $? "3a. the documented tag spelling matches the //go:build constraint"
 GOWORK=off CGO_ENABLED=1 GOFIPS140=v1.0.0 go build "-tags" "$CONSTRAINT" -buildvcs=false \
-  -ldflags=-checklinkname=0 -buildmode=c-shared -o "$SCRATCH/debug.so" .
+  "-ldflags=-checklinkname=0 -X=runtime.godebugDefault=fips140=on,asyncpreemptoff=1" -buildmode=c-shared -o "$SCRATCH/debug.so" .
 CHECK $? "3b. debug build with the constraint's tag compiles"
 DBGSTR=$(strings "$SCRATCH/debug.so" | grep -c "gcmInit ENTER" || true)
 [ "$DBGSTR" -ge 1 ]
